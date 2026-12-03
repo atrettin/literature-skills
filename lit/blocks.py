@@ -180,7 +180,10 @@ def read(path: Path) -> list[dict]:
     Nothing is written back, so the store keeps whatever it holds.
     """
     blocks = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+        # not splitlines(): it also splits on U+2028, U+2029, U+0085 and
+        # the like, which json.dumps(ensure_ascii=False) writes raw inside a
+        # string, so one block would read as two broken lines.
         if not line.strip():
             continue
         try:
