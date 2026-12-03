@@ -356,6 +356,10 @@ def find_main_tex(source_dir: Path) -> Path:
         if "\\documentclass" in text and "\\begin{document}" in text:
             full.append(path)
     if not full:
+        # \documentclass may live in an input file (preamble.tex) while main.tex
+        # holds \begin{document}: that file is the root, not the largest one.
+        full = [p for p in candidates if "\\begin{document}" in read_text(p)]
+    if not full:
         full = [max(candidates, key=lambda path: path.stat().st_size)]
     if len(full) == 1:
         return full[0]
