@@ -63,6 +63,27 @@ def test_one_run_ingests_the_paper(collection: Path, small_paper: dict,
     assert sorted(path.name for path in (paper_dir / "chapters").glob("*.md"))
 
 
+def test_the_version_the_metadata_names_is_downloaded_and_kept(
+        collection: Path, small_paper: dict, inspire_silent: FakeInspire,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    from lit import arxiv_fetch
+
+    asked: list[str] = []
+    fixture_source = arxiv_fetch.download_source
+
+    def source(arxiv_id: str, work_dir: Path) -> Path:
+        asked.append(arxiv_id)
+        return fixture_source(arxiv_id, work_dir)
+
+    monkeypatch.setattr(arxiv_fetch, "download_source", source)
+    status, _ = run(collection, "--auto", ARXIV_ID)
+
+    assert status == 0
+    # A later run of the conversion reads this version, even after arXiv has a newer one.
+    assert asked == [ARXIV_ID + "v1"]
+    assert paths.read_paper(collection, SLUG)["arxiv_version"] == "v1"
+
+
 def test_the_index_holds_the_counts(
     collection: Path, small_paper: dict, inspire_silent: FakeInspire
 ) -> None:

@@ -5,7 +5,7 @@ This file provides guidance to OpenCode agents working in this repository.
 ## Key Commands
 
 - **Installation**: Run `./install.sh --for claude` (or `--for opencode`, `--for both`) to install the `litdb` command, symlink the skills, and write the agents for that backend. The agents are generated from `agents/` with a per-backend header. Use `PYTHON=~/.venvs/tools/bin/python ./install.sh --for claude` to specify a Python environment. For OpenCode, `--small`/`--large` name the subagents' models; omit them for model inheritance.
-- **Testing**: Run `.venv/bin/python -m pytest` for unit tests. Use `.venv/bin/python -m pytest -m network` for network-dependent tests.
+- **Testing**: Run `.venv/bin/python -m pytest` for unit tests. Use `.venv/bin/python -m pytest -m network` for network-dependent tests. After a change to the conversion, run `.venv/bin/python -m pytest -m reingest` (optionally `-k <slug>`) to convert the local collection again and compare it with what is stored.
 - **Type Checking**: Run `.venv/bin/python -m pyright` to verify type correctness.
 
 ## Repository Structure
@@ -52,5 +52,6 @@ This file provides guidance to OpenCode agents working in this repository.
 ## Testing Quirks
 
 - **Network Tests**: Deselected by default. Use `-m network` to run them.
+- **Re-ingest Check**: `-m reingest` is deselected by default. It reads the collection under `LITERATURE_ROOT`, and downloaded sources come from the source cache (`LITERATURE_SOURCE_CACHE`, see `docs/ingest.md`).
 - **Collection Fixtures**: Tests use `tests/data/collection_fixture/` (not `literature/`).
 - **No LaTeX Conversion Tests**: Verify end-to-end via ingestion and reference checks.

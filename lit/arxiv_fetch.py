@@ -45,7 +45,8 @@ from lit import paths
 from lit import rate_gate
 from lit import reference_store
 from lit import references
-from lit.arxiv_search import fetch_feed, parse_entries, read_feed
+from lit import source_cache
+from lit.arxiv_search import fetch_feed, parse_entries, read_feed, split_id
 from lit.text import collapse_whitespace, slugify
 
 EPRINT_URL = "https://arxiv.org/e-print/%s"
@@ -294,17 +295,26 @@ class ParserFailure(RuntimeError):
 
 
 def download_source(arxiv_id: str, work_dir: Path) -> Path:
+    """Download the e-print, or take it from the source cache, and extract it.
+
+    The cache keeps the payload as it arrived, a PDF included: the PDF still
+    raises `NoSource` today, and a PDF conversion can read it later.
+    """
     url = EPRINT_URL % arxiv_id
-    try:
-        payload = http.get(url, EPRINT_HOST, REQUEST_TIMEOUT_S)
-    except urllib.error.HTTPError as error:
-        raise NoSource(
-            "arXiv returned HTTP %s for %s. The submission may be PDF-only, "
-            "which carries no TeX source." % (error.code, url),
-            http_status=error.code,
-        )
-    except (urllib.error.URLError, TimeoutError) as error:
-        raise NoSource("download of %s failed: %s" % (url, error))
+    payload = source_cache.load("arxiv", arxiv_id)
+    if payload is None:
+        try:
+            payload = http.get(url, EPRINT_HOST, REQUEST_TIMEOUT_S)
+        except urllib.error.HTTPError as error:
+            raise NoSource(
+                "arXiv returned HTTP %s for %s. The submission may be PDF-only, "
+                "which carries no TeX source." % (error.code, url),
+                http_status=error.code,
+            )
+        except (urllib.error.URLError, TimeoutError) as error:
+            raise NoSource("download of %s failed: %s" % (url, error))
+        if payload:
+            source_cache.store("arxiv", arxiv_id, payload)
 
     if not payload:
         raise NoSource("arXiv served an empty source archive for %s" % arxiv_id)
@@ -1850,9 +1860,15 @@ def convert(args) -> dict:
             except Exception as error:  # the TeX matters more than the journal
                 publication = arxiv_only_publication(metadata)
                 warnings.append("the INSPIRE-HEP lookup failed (%s)" % error)
+        # The version the metadata names, downloaded by its name: the source
+        # then matches the metadata, `paper.json` records which version was
+        # read, and a conversion run again later reads the same text even
+        # after arXiv has posted a newer one.
+        version = metadata.get("version") or ""
         # No courtesy delay here: the gate paces every arXiv request, and this
         # one waits behind the metadata request above by itself.
-        source_dir = download_source(args.arxiv_id, work_dir)
+        source_dir = download_source(
+            split_id(args.arxiv_id)[0] + version if version else args.arxiv_id, work_dir)
 
         main_tex = find_main_tex(source_dir)
         raw = inline_inputs(strip_comments(read_text(main_tex)), main_tex.parent, source_dir)
@@ -2083,6 +2099,9 @@ def build_manifest(
         chapter.pop("text", None)
     return {
         "arxiv_id": args.arxiv_id,
+        # The version whose source was converted, `v3`; empty for a paper
+        # ingested before this was recorded.
+        "arxiv_version": metadata.get("version") or "",
         "slug": args.slug,
         "paper_dir": str(args.literature_root / args.slug),
         "title": metadata.get("title", ""),
