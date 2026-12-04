@@ -14,7 +14,7 @@ COPY lit lit
 RUN pip install --no-cache-dir ".[server,rerank]" \
     && python -c "import sys; from lit import rerank; sys.exit(rerank.download_model())"
 
-ENV LITERATURE_ROOT=/data/literature HOST=0.0.0.0 PORT=8000
+ENV LITERATURE_ROOT=/data/literature LITERATURE_SOURCE_CACHE=/data/source-cache HOST=0.0.0.0 PORT=8000
 VOLUME /data
 EXPOSE 8000
 

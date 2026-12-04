@@ -98,3 +98,19 @@ references of one paper while it downloads the next. A collection root that
 nothing can write gives a lock inside one process, and the report says so with
 `RATE_GATE_LOCAL`.
 
+**A downloaded source is kept.** The e-print arXiv sent is stored, unchanged, in
+a cache that outlives the ingest, so a paper converted again — to fix it, or
+after a change to the conversion — reads its source from disk instead of
+downloading it again. A PDF-only submission is kept as well; today it still
+ends in `NO_ARXIV_SOURCE`, and a PDF conversion can read it later.
+
+| Variable | Means |
+|---|---|
+| `LITERATURE_SOURCE_CACHE` | the cache directory, by default `~/.cache/litdb/source` (`$XDG_CACHE_HOME/litdb/source`); empty turns the cache off |
+| `LITERATURE_SOURCE_CACHE_MB` | the most the cache holds, in MB, by default 2048; `0` turns it off |
+
+A file is `<cache>/arxiv/<identifier>`. When the cache grows past its limit,
+the files read least recently go first. The ingest downloads the version that
+arXiv's metadata names and records it in `paper.json` as `arxiv_version`, so a
+cached file is one version and never goes stale: `<cache>/arxiv/2307.09241v2`.
+The metadata request and the INSPIRE-HEP lookups are not cached.

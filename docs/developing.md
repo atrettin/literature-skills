@@ -24,6 +24,7 @@ the commands share.
 | `paths.py` | where things are in a collection, and which files a citation can be in |
 | `init_collection.py` | starts an empty collection and makes git ignore it |
 | `http.py` | one gated GET, and the header that identifies us to an API |
+| `source_cache.py` | the size-limited cache of downloaded sources |
 | `rate_gate.py` | one request at a time to each host, across processes |
 | `reference_store.py` | `.references.jsonl`: the records, their tags, and merging one into another |
 | `add_paper.py` | the ingest driver, which calls the stages below and prints the report |
@@ -65,7 +66,27 @@ them as a failure. Run this group when a search returns the wrong kind of
 answer.
 
 The LaTeX-to-Markdown conversion has no unit tests. To exercise it end to end,
-ingest a real paper and then run the reference check. `pyrightconfig.json`
+ingest a real paper and then run the reference check.
+
+A change to the conversion that fixes one paper can break another. A second
+deselected group converts every paper of the local collection (`LITERATURE_ROOT`)
+again and compares the chapters, labels and figures with what the collection
+stores. Run it after a change to the conversion, before you call the work done:
+
+```bash
+.venv/bin/python -m pytest -m reingest                     # every paper
+.venv/bin/python -m pytest -m reingest -k "smith_2019 or doe_2021"
+```
+
+It takes the metadata from `paper.json` and resolves no bibliography, so the
+only request it sends is the download of a source that the source cache does not
+hold yet (see [ingest.md](ingest.md)). The baseline is the stored collection: a
+paper that an older conversion ingested can differ for reasons the current
+change did not cause. Read each diff and decide whether the new text is better
+or worse. A paper ingested before `paper.json` recorded `arxiv_version` is
+compared with arXiv's latest version, so it differs once arXiv has a newer one;
+ingest it again to pin its version. A paper whose `parser` has no converter in `tests/test_reingest.py`
+is skipped. `pyrightconfig.json`
 configures the type checks.
 
 ## Tuning

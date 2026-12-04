@@ -33,6 +33,7 @@ docker compose up -d --build
 | `BASE_URL` | The address users reach the server at. Rendered reports link to it. |
 | `ROOT_PATH` | The prefix the reverse proxy serves the app under, e.g. `/literature`. Leave it empty when the proxy gives the app a whole host. |
 | `PUBLISH` | Where the container's port is published. The default `127.0.0.1:8000` accepts connections from the same machine only, which suits a reverse proxy on the host. |
+| `LITERATURE_SOURCE_CACHE_MB` | The most the cache of downloaded arXiv sources holds, in MB (default 2048; `0` turns it off). The cache is kept at `/data/source-cache`, outside the collection, so the server never serves it. A paper ingested again reads its source from there instead of from arXiv. |
 
 The reverse proxy strips `ROOT_PATH` before it forwards to the published port:
 `/literature/login` arrives as `/login`, and the app writes its links with the

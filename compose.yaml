@@ -5,6 +5,7 @@ services:
     environment:
       BASE_URL: ${BASE_URL:-}
       ROOT_PATH: ${ROOT_PATH:-}
+      LITERATURE_SOURCE_CACHE_MB: ${LITERATURE_SOURCE_CACHE_MB:-2048}
     ports:
       - "${PUBLISH:-127.0.0.1:8000}:8000"
     volumes:
