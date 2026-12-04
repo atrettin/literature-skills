@@ -11,8 +11,9 @@ asked:
 
 The source comes through `download_source`, so from the source cache once a
 paper was downloaded. The metadata comes from the stored `paper.json` and the
-bibliography is not resolved, so a citation is compared by how many works it
-cites and not by their tags: the bibliography stage is not under test here. A warm cache makes the check send no request,
+bibliography is not resolved: its stored tags are put in place of the keys, and
+a citation is compared by how many works it cites, since the reference merge can
+retag a work after `paper.json` is written. A warm cache makes the check send no request,
 and the autouse `offline` fixture refuses any arXiv or INSPIRE API call.
 
 The baseline is the stored collection. A paper that an older conversion
@@ -32,7 +33,7 @@ from pathlib import Path
 
 import pytest
 
-from lit import arxiv_fetch, paths, reference_store
+from lit import arxiv_fetch, paths, reference_store, references
 
 ROOT = paths.default_root()
 DIFF_LINES = 60
@@ -49,9 +50,23 @@ def held() -> list[str]:
     return sorted(entry.parent.name for entry in ROOT.glob("*/%s" % paths.PAPER_NAME))
 
 
+def key_tags(manifest: dict) -> dict[str, list[str]]:
+    """The paper's LaTeX keys and the tags its bibliography gave them."""
+    tags: dict[str, list[str]] = {}
+    for reference in manifest.get("references") or []:
+        if reference.get("key") and reference.get("tag"):
+            tags.setdefault(reference["key"], []).append(reference["tag"])
+    return tags
+
+
 def convert_tex(manifest: dict, scratch: Path,
                 monkeypatch: pytest.MonkeyPatch) -> tuple[dict, Path]:
     """The arXiv TeX conversion, offline but for the source.
+
+    The bibliography is not resolved again: its stored tags go in place of the
+    keys during the conversion, as they did at the ingest. They have to, since a
+    block's length decides whether it gets a paragraph anchor, and a key is
+    shorter than its tag.
 
     Returns the new manifest and the paper's directory.
     """
@@ -68,10 +83,12 @@ def convert_tex(manifest: dict, scratch: Path,
         "abs_url": manifest.get("abs_url", ""),
     }
     monkeypatch.setattr(arxiv_fetch, "fetch_metadata_by_id", lambda arxiv_id: record)
+    tags = key_tags(manifest)
+    monkeypatch.setattr(references, "collect", lambda *args: ([], tags))
     fresh = arxiv_fetch.convert(Namespace(
         arxiv_id=manifest["arxiv_id"], slug="paper", literature_root=scratch,
         max_chapter_bytes=arxiv_fetch.DEFAULT_MAX_CHAPTER_BYTES, force=True,
-        no_inspire=True, no_references=True, dry_run=False, keep_source=None,
+        no_inspire=True, no_references=not tags, dry_run=False, keep_source=None,
     ))
     return fresh, scratch / "paper"
 
@@ -124,11 +141,7 @@ def test_reingest(slug: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
     fresh, fresh_dir = converter(manifest, tmp_path, monkeypatch)
 
-    key_tags: dict[str, list[str]] = {}
-    for reference in manifest.get("references") or []:
-        if reference.get("key") and reference.get("tag"):
-            key_tags.setdefault(reference["key"], []).append(reference["tag"])
-
+    tags = key_tags(manifest)
     stored_dir = ROOT / slug / "text"
     stored_names = sorted(path.name for path in stored_dir.glob("*.jsonl"))
     fresh_names = sorted(path.name for path in (fresh_dir / "text").glob("*.jsonl"))
@@ -136,8 +149,8 @@ def test_reingest(slug: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     if stored_names != fresh_names:
         problems.append("chapter files differ:\n  stored %s\n  fresh  %s" % (stored_names, fresh_names))
     for name in sorted(set(stored_names) & set(fresh_names)):
-        stored_text = comparable((stored_dir / name).read_text(encoding="utf-8"), key_tags)
-        fresh_text = comparable((fresh_dir / "text" / name).read_text(encoding="utf-8"), key_tags)
+        stored_text = comparable((stored_dir / name).read_text(encoding="utf-8"), tags)
+        fresh_text = comparable((fresh_dir / "text" / name).read_text(encoding="utf-8"), tags)
         if stored_text != fresh_text:
             problems.append(diff(name, stored_text, fresh_text))
     for field in COMPARED_FIELDS:
