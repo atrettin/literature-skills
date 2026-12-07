@@ -1460,14 +1460,16 @@ def clean_text(
     text = re.sub(r"\\textcolor\s*\{[^}]*\}\s*", "", text)
 
     # --- references -------------------------------------------------------
+    # Stashed, because a key is not prose: the character pass below would turn
+    # the `&` of `ororbia&mali2019` into a space, and then no tag matches it.
     text = re.sub(
         r"\\(?:cite|citep|citet|citealp|citeauthor|citeyear|onlinecite)\s*(?:\[[^\]]*\])*\s*\{([^}]*)\}",
-        lambda m: "[cite: %s]" % collapse_whitespace(m.group(1)),
+        lambda m: holder.stash("[cite: %s]" % collapse_whitespace(m.group(1))),
         text,
     )
     text = re.sub(
         r"\\(?:ref|eqref|autoref|cref|Cref|pageref|figref|tabref)\s*\{([^}]*)\}",
-        lambda m: "[ref: %s]" % collapse_whitespace(m.group(1)),
+        lambda m: holder.stash("[ref: %s]" % collapse_whitespace(m.group(1))),
         text,
     )
     text = re.sub(
@@ -1498,9 +1500,11 @@ def clean_text(
 
     # --- characters --------------------------------------------------------
     text = text.replace("~", " ")
+    # A bare & separates columns; an escaped one is the character.
+    text = re.sub(r"(?<!\\)&", " ", text)
     text = re.sub(r"\\([%&_#$])", r"\1", text)
     text = text.replace("``", '"').replace("''", '"')
-    text = text.replace("\\\\", "\n").replace("&", " ")
+    text = text.replace("\\\\", "\n")
     text = re.sub(r"[{}]", "", text)
 
     text = holder.restore(text)
