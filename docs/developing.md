@@ -89,6 +89,33 @@ ingest it again to pin its version. A paper whose `parser` has no converter in `
 is skipped. `pyrightconfig.json`
 configures the type checks.
 
+## Validating a PDF conversion
+
+A PDF conversion is scored against the TeX conversion of the same paper. Each
+paper ingested from TeX is a labelled example: its stored blocks are the truth,
+and its arXiv PDF is the input. `lit/pdf_bench.py` holds the pipeline:
+
+```bash
+.venv/bin/python -m lit.pdf_bench fetch          # the PDFs, and a scanned copy of each
+.venv/bin/python -m lit.pdf_bench run --converter lit.pdf_bench:pdftotext --out run.json
+litdb add-paper --auto $(.venv/bin/python -m lit.pdf_bench candidates 30)   # grow the corpus
+```
+
+`fetch` stores each PDF in the source cache as `arxiv-pdf/<id><version>`. It
+also writes an image-only copy to `~/.cache/litdb/pdf-bench/`: the pages are
+rendered in grayscale at 300 dpi, then slightly rotated, noised, blurred and
+saved as JPEG. The copy stands in for an old paper that was scanned from print,
+which only OCR can read. `--dpi` and `--clean` (no damage) make other variants.
+The damage comes from the `SCAN_*` constants, which the file name does not
+record, so delete the old copies after a change to those constants.
+
+`run` scores a converter on both variants and prints one table for each. A
+converter is a function `convert(pdf, work_dir) -> list[dict]` that returns
+blocks in the stored form (`lit/blocks.py`). The docstring of `lit/pdf_bench.py`
+defines the scores. `pdftotext` is the baseline: it gives the floor on `text`,
+and about zero on `scan`. `--keep DIR` writes the converted blocks, for reading
+them beside the stored text.
+
 ## Tuning
 
 [TUNING.md](../TUNING.md) lists the numbers that decide how good an answer is.
