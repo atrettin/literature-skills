@@ -109,3 +109,10 @@ def test_markdown_adapter():
         ("heading", "Method", 2), ("figure", "The training loss.", None),
         ("table", "| a | b |\n|---|---|\n| 1 | 2 |", None), ("heading", "Conclusion", 1)]
     assert pdf_markdown.to_blocks(markdown)[6]["caption"] == "Results."
+
+
+def test_markdown_adapter_reads_revtex_numbers():
+    from lit import pdf_markdown
+    got = [(b["number"], b["title"], b["level"]) for b in
+           pdf_markdown.to_blocks("## I. INTRODUCTION\n\n### A. Setup\n\n## II. METHOD\n")]
+    assert got == [("I", "INTRODUCTION", 1), ("A", "Setup", 2), ("II", "METHOD", 1)]
