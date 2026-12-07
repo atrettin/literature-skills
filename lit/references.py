@@ -113,6 +113,8 @@ ARXIV_PATTERNS = (
     re.compile(r"\barxiv\s*[:=]\s*\{?([\w.\-]+/\d{7}|\d{4}\.\d{4,5})", re.IGNORECASE),
     re.compile(r"\beprint\s*[:=]\s*\{?\"?([\w.\-]+/\d{7}|\d{4}\.\d{4,5})", re.IGNORECASE),
     re.compile(r"\b((?:hep-(?:ph|ex|th|lat)|nucl-(?:th|ex)|astro-ph|gr-qc|math-ph|quant-ph)/\d{7})"),
+    # Semantic Scholar's export, which IEEE-style lists copy: "ArXiv, vol. abs/2301.01452".
+    re.compile(r"\babs/(\d{4}\.\d{4,5})"),
 )
 
 # An identifier carries four digits that read as a year and are not one. The

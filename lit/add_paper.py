@@ -218,6 +218,8 @@ class Options:
         self.arxiv_id = arxiv_id
         self.slug = slug
         self.literature_root = args.literature_root
+        # fetch() moves literature_root to a scratch directory; the store stays.
+        self.store_root = args.literature_root
         self.max_chapter_bytes = arxiv_fetch.DEFAULT_MAX_CHAPTER_BYTES
         self.force = args.force
         self.no_inspire = args.no_inspire

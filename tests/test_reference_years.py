@@ -96,3 +96,9 @@ def test_a_record_with_no_year_is_tagged_nd() -> None:
     record = {"authors": ["Author, S."], "title": "Comment on the measurement", "year": None}
 
     assert reference_store.base_tag(record) == "author_nd_comment"
+
+
+def test_semantic_scholar_arxiv_number_is_read():
+    from lit.references import find_arxiv
+    assert find_arxiv("A. Ororbia, 'The Predictive Forward-Forward Algorithm', "
+                      "ArXiv, vol. abs/2301.01452, 2023.") == "2301.01452"
