@@ -109,8 +109,9 @@ ends in `NO_ARXIV_SOURCE`, and a PDF conversion can read it later.
 | `LITERATURE_SOURCE_CACHE` | the cache directory, by default `~/.cache/litdb/source` (`$XDG_CACHE_HOME/litdb/source`); empty turns the cache off |
 | `LITERATURE_SOURCE_CACHE_MB` | the most the cache holds, in MB, by default 2048; `0` turns it off |
 
-A file is `<cache>/arxiv/<identifier>`. When the cache grows past its limit,
-the files read least recently go first. The ingest downloads the version that
+A file is `<cache>/arxiv/<identifier><suffix>`, where the suffix (`.tar.gz`,
+`.tex.gz`, `.tar`, `.tex` or `.pdf`) says what arXiv sent. When the cache grows
+past its limit, the files read least recently go first. The ingest downloads the version that
 arXiv's metadata names and records it in `paper.json` as `arxiv_version`, so a
-cached file is one version and never goes stale: `<cache>/arxiv/2307.09241v2`.
+cached file is one version and never goes stale: `<cache>/arxiv/2307.09241v2.tar.gz`.
 The metadata request and the INSPIRE-HEP lookups are not cached.

@@ -101,7 +101,7 @@ and its arXiv PDF is the input. `lit/pdf_bench.py` holds the pipeline:
 litdb add-paper --auto $(.venv/bin/python -m lit.pdf_bench candidates 30)   # grow the corpus
 ```
 
-`fetch` stores each PDF in the source cache as `arxiv-pdf/<id><version>`. It
+`fetch` stores each PDF in the source cache as `arxiv-pdf/<id><version>.pdf`. It
 also writes an image-only copy to `~/.cache/litdb/pdf-bench/`: the pages are
 rendered in grayscale at 300 dpi, then slightly rotated, noised, blurred and
 saved as JPEG. The copy stands in for an old paper that was scanned from print,

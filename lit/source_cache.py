@@ -6,7 +6,10 @@ downloaded again. The cache keeps the payload exactly as it arrived, whatever it
 is: a gzipped tar, a single TeX file, or a PDF. The reader decides what it holds
 from the bytes, so a PDF kept today serves a PDF conversion later.
 
-    <cache>/<kind>/<identifier>
+    <cache>/<kind>/<identifier><suffix>
+
+The suffix also comes from the bytes (`.tar.gz`, `.tex.gz`, `.tar`, `.tex`,
+`.pdf`), for a person who looks in the cache; the lookup tries each in turn.
 
 `kind` is the prefix of a job's source on the server (`arxiv:<id>`), so a source
 of another kind needs no change here. The limit applies to the whole cache, and
@@ -21,11 +24,15 @@ failure of an ingest.
 
 from __future__ import annotations
 
+import io
 import os
+import tarfile
 import tempfile
 from pathlib import Path
 
 DEFAULT_LIMIT_MB = 2048
+
+SUFFIXES = (".tar.gz", ".tex.gz", ".pdf", ".tar", ".tex")
 
 
 def directory() -> Path | None:
@@ -46,10 +53,36 @@ def limit_bytes() -> int:
         return DEFAULT_LIMIT_MB * 1024 * 1024
 
 
-def path(kind: str, identifier: str) -> Path | None:
+def suffix(payload: bytes) -> str:
+    """What the payload is, as a file name says it: arXiv serves all five."""
+    if payload.startswith(b"%PDF"):
+        return ".pdf"
+    gzipped = payload[:2] == b"\x1f\x8b"
+    try:
+        # Reads the first header only, not the whole archive.
+        with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
+            is_tar = archive.next() is not None
+    except (tarfile.TarError, OSError, EOFError):
+        is_tar = False
+    return (".tar" if is_tar else ".tex") + (".gz" if gzipped else "")
+
+
+def stem(kind: str, identifier: str) -> Path | None:
     root = directory()
     # An old arXiv identifier, hep-ph/0101001, holds a slash.
     return root / kind / identifier.replace("/", "_") if root else None
+
+
+def path(kind: str, identifier: str) -> Path | None:
+    """The cached file, or None when the cache does not hold it."""
+    base = stem(kind, identifier)
+    if base is None:
+        return None
+    for ending in SUFFIXES:
+        candidate = base.with_name(base.name + ending)
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def load(kind: str, identifier: str) -> bytes | None:
@@ -65,12 +98,15 @@ def load(kind: str, identifier: str) -> bytes | None:
     return payload
 
 
-def store(kind: str, identifier: str, payload: bytes) -> None:
-    """Keep the payload, then evict the oldest files down to the limit."""
-    root, limit = directory(), limit_bytes()
-    if root is None or len(payload) > limit:
-        return
-    target = root / kind / identifier.replace("/", "_")
+def store(kind: str, identifier: str, payload: bytes) -> Path | None:
+    """Keep the payload, then evict the oldest files down to the limit.
+
+    Returns where it went, or None when the cache did not keep it.
+    """
+    root, base, limit = directory(), stem(kind, identifier), limit_bytes()
+    if root is None or base is None or len(payload) > limit:
+        return None
+    target = base.with_name(base.name + suffix(payload))
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         # A temporary file and a rename: two ingests of one paper at a time
@@ -81,7 +117,8 @@ def store(kind: str, identifier: str, payload: bytes) -> None:
         os.replace(temporary, target)
         evict(root, limit)
     except OSError:
-        return
+        return None
+    return target if target.is_file() else None
 
 
 def evict(root: Path, limit: int) -> None:

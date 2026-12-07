@@ -121,15 +121,15 @@ def pdf_path(manifest: dict, variant: str, dpi: int = SCAN_DPI, clean: bool = Fa
 def fetch_pdf(manifest: dict) -> Path:
     """The paper's PDF on disk, downloaded unless the source cache has it."""
     ident = identifier(manifest)
+    if source_cache.directory() is None:
+        raise RuntimeError("the source cache is off (LITERATURE_SOURCE_CACHE); it holds the PDFs")
     target = source_cache.path(PDF_KIND, ident)
     if target is None:
-        raise RuntimeError("the source cache is off (LITERATURE_SOURCE_CACHE); it holds the PDFs")
-    if source_cache.load(PDF_KIND, ident) is None:
         payload = http.get(PDF_URL % ident, PDF_HOST, TIMEOUT_S)
         if payload[:5] != b"%PDF-":
             raise RuntimeError("arXiv served no PDF for %s" % ident)
-        source_cache.store(PDF_KIND, ident, payload)
-        if not target.is_file():
+        target = source_cache.store(PDF_KIND, ident, payload)
+        if target is None:
             raise RuntimeError("the source cache did not keep %s (over its limit?)" % ident)
     return target
 
