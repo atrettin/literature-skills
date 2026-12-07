@@ -6,6 +6,7 @@ This file provides guidance to OpenCode agents working in this repository.
 
 - **Installation**: Run `./install.sh --for claude` (or `--for opencode`, `--for both`) to install the `litdb` command, symlink the skills, and write the agents for that backend. The agents are generated from `agents/` with a per-backend header. Use `PYTHON=~/.venvs/tools/bin/python ./install.sh --for claude` to specify a Python environment. For OpenCode, `--small`/`--large` name the subagents' models; omit them for model inheritance.
 - **Testing**: Run `.venv/bin/python -m pytest` for unit tests. Use `.venv/bin/python -m pytest -m network` for network-dependent tests. After a change to the conversion, run `.venv/bin/python -m pytest -m reingest` (optionally `-k <slug>`) to convert the local collection again and compare it with what is stored.
+- **PDF Conversion Benchmark**: `.venv/bin/python -m lit.pdf_bench fetch`, then `run --converter module:function` scores a PDF converter against the stored TeX conversions, on the text PDFs and on scanned copies of them (see `docs/developing.md`).
 - **Type Checking**: Run `.venv/bin/python -m pyright` to verify type correctness.
 
 ## Repository Structure
