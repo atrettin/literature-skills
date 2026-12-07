@@ -723,7 +723,12 @@ def read_bibliography(source_dir: Path, body: str) -> tuple[dict[str, dict], lis
     bib: dict[str, dict] = {}
     for path in sorted(source_dir.rglob("*.bib")):
         try:
-            bib.update(parse_bib_text(strip_comments(path.read_text(encoding="utf-8", errors="replace"))))
+            # BibTeX has no `%` comment inside an entry: a URL holds `%2F` and a
+            # SLAC field holds `%%CITATION`. Cutting those lines unbalances the
+            # braces, and the entry swallows the ones after it. Only a line that
+            # starts with `%` is a comment, such as an entry commented out.
+            text = re.sub(r"(?m)^[ \t]*%.*$", "", path.read_text(encoding="utf-8", errors="replace"))
+            bib.update(parse_bib_text(text))
         except OSError:
             continue
 

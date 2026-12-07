@@ -381,7 +381,11 @@ def find_main_tex(source_dir: Path) -> Path:
             included.add(Path(match.group(1)).stem)
     not_included = [path for path in full if path.stem not in included]
     pool = not_included or full
-    return max(pool, key=lambda path: path.stat().st_size)
+    # A conference template ships beside the paper (example_paper.tex) and can
+    # be the larger file. The .bbl that arXiv needs is named after the file it
+    # compiled, so it names the paper.
+    compiled = [path for path in pool if path.with_suffix(".bbl").exists()]
+    return max(compiled or pool, key=lambda path: path.stat().st_size)
 
 
 def read_text(path: Path) -> str:
