@@ -482,3 +482,13 @@ def test_a_wrapper_around_the_list_keeps_what_the_wrapper_holds() -> None:
 
     assert "\\bibitem" not in kept
     assert "The model is described here." in kept
+
+
+def test_a_cite_key_keeps_its_ampersand():
+    """`&` is TeX's column separator in prose, but part of the name in a key."""
+    from lit.arxiv_fetch import apply_cite_tags, clean_text
+    text, _ = clean_text(r"Coding \cite{ororbia&mali2019, smith} and A \& B.", None, "c")
+    assert "[cite: ororbia&mali2019, smith]" in text
+    assert "A & B" in text
+    tagged = apply_cite_tags(text, {"ororbia&mali2019": ["ororbia_2019_lifelong"]})
+    assert "[cite: ororbia_2019_lifelong, smith]" in tagged
