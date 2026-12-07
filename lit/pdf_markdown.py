@@ -17,6 +17,8 @@ CAPTION = re.compile(r"^\**(fig(?:ure)?|table)\.?\s*(\w+(?:\.\d+)?)\**\s*[:.|]\s
 MATH_OPEN = (("$$", "$$"), ("\\[", "\\]"))
 ENVIRONMENT = re.compile(r"^\\begin\{(equation|align|eqnarray|gather|multline)\*?\}")
 EMPHASIS = re.compile(r"(\*\*|__)(.*?)\1")
+LETTERED = re.compile(r"^([IVX]{1,5}|[A-Z])\.\s+(\S.*)$")
+ROMAN = re.compile(r"^[IVX]+$")
 
 
 def heading(line: str, top: int) -> dict | None:
@@ -26,8 +28,13 @@ def heading(line: str, top: int) -> dict | None:
     title = EMPHASIS.sub(r"\2", found.group(2)).strip()
     numbered = NUMBERED.match(title)
     number = ""
+    lettered = LETTERED.match(title)  # revtex: "II. METHOD", "A. Setup"
     if numbered and (numbered.group(1)[0].isdigit() or "." in numbered.group(1)):
         number, title = numbered.group(1), numbered.group(2)
+    elif lettered:
+        number, title = lettered.group(1), lettered.group(2)
+        if ROMAN.match(number):
+            return {"kind": "heading", "level": 1, "number": number, "title": title, "anchor": ""}
     level = number.count(".") + 1 if number and number[0].isdigit() else max(1, len(found.group(1)) - top + 1)
     return {"kind": "heading", "level": level, "number": number, "title": title, "anchor": ""}
 
