@@ -35,6 +35,10 @@ thing scored:
     math_tex          mean best similarity of each true block's TeX
     figure_recall, figure_captions, table_recall, table_captions
 
+`overall` is the weighted mean of these (`WEIGHTS`) and ranks converters;
+`seconds` is the wall time of one conversion. Tune on `--split dev` (`--quick`
+for six short papers), and report `--split holdout`.
+
 Words are compared after NFKC, lowercasing, and dropping `[cite: …]`, `[ref: …]`
 and inline maths, since a PDF shows those as numbers and glyphs.
 
@@ -48,6 +52,7 @@ import argparse
 import collections
 import datetime
 import difflib
+import hashlib
 import importlib
 import json
 import os
@@ -57,6 +62,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 from pathlib import Path
 from typing import Callable
@@ -85,6 +91,21 @@ WORD = re.compile(r"[^\W_]+")
 
 Converter = Callable[[Path, Path], list]
 
+# The one number a converter is ranked by: a weighted mean of the scores above,
+# renormalised over those that are not None. Text is what search reads, so it
+# weighs most. Fixed before comparing converters, so nobody tunes the weights.
+WEIGHTS = {"text_order": 0.25, "text_recall": 0.125, "text_precision": 0.125,
+           "headings_f1": 0.15, "paragraphs": 0.10,
+           "math_recall": 0.05, "math_tex": 0.10,
+           "figure_recall": 0.05, "table_recall": 0.05}
+
+# Tune on `dev`, report `holdout`: about a third of the corpus, chosen by the slug's hash.
+SPLITS = ("all", "dev", "holdout")
+# Six short dev papers, physics and ML, for quick iterations.
+QUICK = ("harvey_2007_anomaly_mediated_neutrino_photon", "jia_2014_caffe_convolutional_architecture_fast",
+         "howard_2017_mobilenets_efficient_convolutional_neural", "ioffe_2015_batch_normalization_accelerating_deep",
+         "hinton_2022_forward_forward", "granados_2026_high_statistics")
+
 
 # --------------------------------------------------------------------------
 # the corpus
@@ -99,6 +120,16 @@ def corpus(root: Path) -> list[dict]:
         if manifest.get("parser") in TEX_PARSERS and manifest.get("arxiv_id"):
             papers.append({**manifest, "slug": path.parent.name})
     return papers
+
+
+def split_of(slug: str) -> str:
+    return "holdout" if int(hashlib.sha1(slug.encode("utf-8")).hexdigest(), 16) % 3 == 0 else "dev"
+
+
+def page_count(pdf: Path) -> int:
+    info = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True).stdout
+    found = re.search(r"^Pages:\s+(\d+)", info, re.M)
+    return int(found.group(1)) if found else 0
 
 
 def identifier(manifest: dict) -> str:
@@ -249,7 +280,14 @@ def score(truth: list[dict], found: list[dict]) -> dict:
         found_caps = [" ".join(words(b.get("caption", ""))) for b in of_kind(found, kind)]
         result[kind + "_recall"] = count_recall(true_caps, found_caps)
         result[kind + "_captions"] = best_match(true_caps, found_caps)
+    result["overall"] = overall(result)
     return result
+
+
+def overall(result: dict) -> float | None:
+    present = {key: weight for key, weight in WEIGHTS.items() if result.get(key) is not None}
+    total = sum(present.values())
+    return sum(result[key] * weight for key, weight in present.items()) / total if total else None
 
 
 def mean(rows: list[dict]) -> dict:
@@ -322,7 +360,7 @@ def cmd_candidates(args) -> int:
     return 0
 
 
-COLUMNS = ("text_order", "text_recall", "text_precision", "headings_f1", "paragraphs",
+COLUMNS = ("overall", "seconds", "text_order", "text_recall", "text_precision", "headings_f1", "paragraphs",
            "math_recall", "math_tex", "figure_recall", "table_recall")
 
 
@@ -340,8 +378,17 @@ def table(variant: str, rows: list[dict]) -> str:
 
 def cmd_run(args) -> int:
     convert = load_converter(args.converter)
+    if args.pdf:  # unscored: no truth, so convert and keep for reading
+        for pdf in args.pdf:
+            with tempfile.TemporaryDirectory() as work:
+                found = convert(pdf, Path(work))
+            target = (args.keep or Path(".")) / "pdf" / (pdf.stem + blocks.SUFFIX)
+            blocks.write(target, found)
+            print("%s: %d blocks -> %s" % (pdf, len(found), target))
+        return 0
     variants = VARIANTS if args.variant == "both" else (args.variant,)
-    report = {"converter": args.converter, "commit": git_commit(),
+    report = {"converter": args.converter, "commit": git_commit(), "split": args.split,
+              "quick": args.quick, "max_pages": args.max_pages,
               "date": datetime.datetime.now().isoformat(timespec="seconds"),
               "dpi": args.dpi, "clean": args.clean, "variants": {}}
     papers = select(args)
@@ -356,14 +403,16 @@ def cmd_run(args) -> int:
             truth = [block for path in paths.text_of(args.literature_root, slug)
                      for block in blocks.read(path)]
             try:
+                start = time.monotonic()
                 with tempfile.TemporaryDirectory() as work:
                     found = convert(pdf, Path(work))
+                seconds = time.monotonic() - start
             except Exception as error:  # a crash is a score too
                 rows.append({"slug": slug, "error": "%s: %s" % (type(error).__name__, error)})
                 continue
             if args.keep:
                 blocks.write(args.keep / variant / (slug + blocks.SUFFIX), found)
-            rows.append({"slug": slug, **score(truth, found)})
+            rows.append({"slug": slug, **score(truth, found), "seconds": seconds})
         report["variants"][variant] = {"papers": rows, "mean": mean([r for r in rows if "error" not in r])}
         print(table(variant, rows) + "\n")
     if args.out:
@@ -375,6 +424,15 @@ def select(args) -> list[dict]:
     papers = corpus(args.literature_root)
     if getattr(args, "slug", None):
         papers = [paper for paper in papers if paper["slug"] in args.slug]
+    if getattr(args, "quick", False):
+        papers = [paper for paper in papers if paper["slug"] in QUICK]
+    if getattr(args, "split", "all") != "all":
+        papers = [paper for paper in papers if split_of(paper["slug"]) == args.split]
+    if getattr(args, "max_pages", None):
+        def short(paper):
+            pdf = pdf_path(paper, "text")
+            return pdf is not None and pdf.is_file() and page_count(pdf) <= args.max_pages
+        papers = [paper for paper in papers if short(paper)]
     return papers
 
 
@@ -387,6 +445,9 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--slug", nargs="+", help="only these papers")
         sub.add_argument("--dpi", type=int, default=SCAN_DPI, help="scan resolution")
         sub.add_argument("--clean", action="store_true", help="a pure raster: no rotation, blur or noise")
+        sub.add_argument("--split", choices=SPLITS, default="all", help="tune on dev, report holdout")
+        sub.add_argument("--quick", action="store_true", help="only the six QUICK papers")
+        sub.add_argument("--max-pages", type=int, help="skip papers whose PDF is longer")
 
     fetch = commands.add_parser("fetch", help="download the PDFs and make their scans")
     scan_options(fetch)
@@ -403,6 +464,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--variant", choices=VARIANTS + ("both",), default="both")
     run.add_argument("--out", type=Path, help="write the full results as JSON")
     run.add_argument("--keep", type=Path, help="write each converted paper's blocks here")
+    run.add_argument("--pdf", type=Path, nargs="+", help="convert these PDFs unscored, into --keep/pdf/")
     run.set_defaults(handler=cmd_run)
     return parser
 
