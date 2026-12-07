@@ -1890,8 +1890,11 @@ def convert(args) -> dict:
         key_tags: dict[str, list[str]] = {}
         if not args.no_references:
             try:
+                # The store is the collection's even when the paper is written
+                # to a scratch root: its tags are what a new tag must not reuse.
+                store_root = getattr(args, "store_root", None) or args.literature_root
                 cited, key_tags = references.collect(
-                    source_dir, body, args.arxiv_id, args.literature_root, warnings
+                    source_dir, body, args.arxiv_id, store_root, warnings
                 )
             except Exception as error:  # the paper matters more than its bibliography
                 warnings.append(

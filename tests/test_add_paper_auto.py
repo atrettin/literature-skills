@@ -581,3 +581,24 @@ def test_expect_title_passes_on_a_substring_whatever_its_case(
 
     assert status == 0
     assert reports[0]["status"] == "ingested"
+
+
+def test_the_bibliography_is_tagged_against_the_collection_store(
+        collection: Path, small_paper: dict, inspire_silent: FakeInspire,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """The paper converts in a scratch root, but a new tag must not reuse one the
+    collection's store already holds: two records would then answer to it."""
+    from lit import references
+
+    roots: list[Path] = []
+    collect = references.collect
+
+    def spy(source_dir, body, arxiv_id, literature_root, warnings):
+        roots.append(literature_root)
+        return collect(source_dir, body, arxiv_id, literature_root, warnings)
+
+    monkeypatch.setattr(references, "collect", spy)
+    status, _ = run(collection, "--auto", ARXIV_ID)
+
+    assert status == 0
+    assert roots == [collection]
