@@ -25,11 +25,13 @@ docker compose up -d --build
   (`restart: unless-stopped`).
 - **The image:** it holds the code, ghostscript and librsvg for figures, and
   the rerank model. It never holds a paper.
-- **PDF-only papers:** the default image ends them in `NO_ARXIV_SOURCE`. Build
-  it with `docker compose build --build-arg PDF=1` to convert them with MinerU
-  (see [ingest.md](ingest.md)). The image grows from about 0.8 GB to about
-  12 GB, most of it torch with its CUDA libraries; pass an NVIDIA GPU to the
-  container. On a CPU a paper takes minutes and about 6.5 GB of memory.
+- **PDF-only papers:** the default image ends them in `NO_ARXIV_SOURCE`. Set
+  `PDF=1` in `.env` and rebuild (`docker compose up -d --build`) to convert them
+  with MinerU (see [ingest.md](ingest.md)). The image grows from about 0.8 GB to
+  about 12 GB, most of it torch with its CUDA libraries. On a host with an NVIDIA
+  GPU and the NVIDIA Container Toolkit, also set
+  `COMPOSE_FILE=compose.yaml:compose.gpu.yaml` to give the container the GPU. On a
+  CPU a paper takes minutes and about 6.5 GB of memory.
 
 ### Settings (`.env`)
 
@@ -38,6 +40,8 @@ docker compose up -d --build
 | `BASE_URL` | The address users reach the server at. Rendered reports link to it. |
 | `ROOT_PATH` | The prefix the reverse proxy serves the app under, e.g. `/literature`. Leave it empty when the proxy gives the app a whole host. |
 | `PUBLISH` | Where the container's port is published. The default `127.0.0.1:8000` accepts connections from the same machine only, which suits a reverse proxy on the host. |
+| `PDF` | `1` builds the image with MinerU, for PDF-only papers (default `0`). Takes effect at the next `--build`. |
+| `COMPOSE_FILE` | `compose.yaml:compose.gpu.yaml` gives the container the host's NVIDIA GPUs. Leave it unset without one. |
 | `LITERATURE_SOURCE_CACHE_MB` | The most the cache of downloaded arXiv sources holds, in MB (default 2048; `0` turns it off). The cache is kept at `/data/source-cache`, outside the collection, so the server never serves it. A paper ingested again reads its source from there instead of from arXiv. |
 
 The reverse proxy strips `ROOT_PATH` before it forwards to the published port:

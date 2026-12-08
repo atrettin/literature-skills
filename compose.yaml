@@ -1,6 +1,10 @@
 services:
   literature:
-    build: .
+    build:
+      context: .
+      args:
+        # 1 adds MinerU for PDF-only papers (docs/server.md).
+        PDF: ${PDF:-0}
     restart: unless-stopped
     environment:
       BASE_URL: ${BASE_URL:-}
