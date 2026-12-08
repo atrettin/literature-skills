@@ -450,3 +450,40 @@ def test_an_unheld_reference_offers_an_ingest_and_a_held_one_does_not(served):
     assert 'name="ids" value="hep-ph/0207172"' in page and 'action="/add"' in page
     held = client.get("/lit/references/jeong_2023_shallow_deep_inelastic.md")
     assert held.status_code == 200 and 'name="ids"' not in held.text
+
+
+def test_an_agent_sees_a_figure_scaled_to_what_it_can_view(served):
+    import base64
+    import io
+    import json
+
+    from PIL import Image
+    root, client, token = served
+    slug, other = paths.papers_on_disk(root)[:2]
+    chapter = next((root / slug / "text").glob("*.jsonl"))
+    (root / slug / "figures").mkdir(exist_ok=True)
+    Image.new("RGB", (3000, 1500), "white").save(root / slug / "figures" / "big.png")
+    Image.new("RGB", (40, 20), "white").save(root / slug / "figures" / "small.png")
+    with chapter.open("a") as out:
+        for name in ("big", "small"):
+            out.write(json.dumps({"kind": "figure", "file": name + ".png", "number": "9",
+                                  "caption": name, "anchor": "fig-" + name}) + "\n")
+    where = "%s/%s" % (slug, chapter.stem)
+    headers = {"Authorization": "Bearer %s" % token, "Accept": "application/json, text/event-stream"}
+
+    def figure(target):
+        result = client.post("/mcp", headers=headers, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "figure", "arguments": {"target": target}}}).json()["result"]
+        return result.get("isError", False), result["content"][0]
+
+    with client:  # the MCP session manager runs in the lifespan
+        _, big = figure(where + "#fig-big")
+        assert big["mimeType"] == "image/png"
+        assert Image.open(io.BytesIO(base64.b64decode(big["data"]))).size == (1568, 784)
+        _, small = figure(where + "#fig-small")
+        assert base64.b64decode(small["data"]) == (root / slug / "figures" / "small.png").read_bytes()
+        failed, why = figure(where)
+        assert failed and "holds 2 figures" in why["text"] and where + "#fig-big" in why["text"]
+        failed, why = figure(other)
+        assert failed and "no figure" in why["text"]
