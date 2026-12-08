@@ -49,7 +49,8 @@ of its answer is the exit status. `--scope` is `scope`, or `library` for a
 library; without either, a tool reads the default library. The server holds no
 files for you: where a skill says to read `paper.json` or a chapter, call `toc`
 and then `show`, and when `show` cuts at `max_words`, call it again from the
-anchor it names. A figure gives you its caption, not its image. Skip `litdb
+anchor it names. `show` gives a figure's caption; `figure` with the
+figure's address gives its image. Skip `litdb
 init`, `litdb render`, the flavor and `$LITERATURE_ROOT`: the server keeps its
 own collection. To start a new library, call `create_library`, then `add`
 the papers to it. When you start a subagent to read a paper, tell it that the

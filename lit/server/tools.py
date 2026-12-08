@@ -11,6 +11,7 @@ library is the default scope. A library is a list of slugs, so it becomes
 
 from __future__ import annotations
 
+import io
 import json
 import sqlite3
 import sys
@@ -19,7 +20,8 @@ from pathlib import Path
 from typing import Any
 
 import anyio
-from mcp.server.mcpserver import Context, MCPServer
+from anyio import to_thread
+from mcp.server.mcpserver import Context, Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from lit import check_report, paths, render_report
@@ -35,10 +37,10 @@ field of the answer is the exit status. `--scope` becomes `scope`, or
 `library` to search a library; the default library is the project's
 (`LITERATURE_LIBRARY`) or else yours, and `libraries` says which;
 `create_library` starts a new one. `find` finds a paper, by subject or by
-title; `add` adds one whose arXiv identifier `find` gave. There are no files here: read a paper with
-`toc`, then `show`. Reports and research logs
-live on the server: `append_log`, `write_report`, `edit_report`,
-`check_report`, `render_report`.
+title; `add` adds one whose arXiv identifier `find` gave. There are no files
+here: read a paper with `toc`, then `show`; `figure` gives the image of a
+figure `show` captioned. Reports and research logs live on the server:
+`append_log`, `write_report`, `edit_report`, `check_report`, `render_report`.
 """
 
 
@@ -88,6 +90,24 @@ def named(arxiv_id: str | None, doi: str | None, recid: str | None) -> list[str]
     """A paper named by arXiv id, DOI or INSPIRE record, as the commands take it."""
     return [*(["--doi=%s" % doi] if doi else []), *(["--recid=%s" % recid] if recid else []),
             *(["--", arxiv_id] if arxiv_id else [])]
+
+
+# The longest edge of a figure sent to an agent. A model scales a larger image
+# down to about this before it looks, so more pixels are only bytes on the wire.
+MAX_EDGE_PX = 1568
+
+
+def viewable(path: Path) -> Image:
+    """A figure as an agent receives it: as stored, or scaled down when larger."""
+    from PIL import Image as Picture
+    with Picture.open(path) as picture:
+        if max(picture.size) <= MAX_EDGE_PX:
+            return Image(path=path)
+        kind = picture.format or "PNG"
+        picture.thumbnail((MAX_EDGE_PX, MAX_EDGE_PX))
+        out = io.BytesIO()
+        picture.save(out, format=kind)
+        return Image(data=out.getvalue(), format=kind.lower())
 
 
 # The longest an `ingest_status` call waits for a job. Below the proxy's read
@@ -183,6 +203,19 @@ def build(root: Path, base_url: str, wake) -> MCPServer:
         caller(ctx, root)
         return await litdb(root, "toc", "--depth=%d" % depth,
                            *(["--all-anchors"] if all_anchors else []), "--", slug)
+
+    @mcp.tool()
+    async def figure(ctx: Context, target: str) -> Image:
+        """The image of the figure at an address (`target`), as `show` or `search` gave it; `show` gives its caption."""
+        caller(ctx, root)
+        shown = await litdb(root, "show", "--max-words=100000", "--", target)
+        found = [block for block in shown.get("blocks", []) if block.get("path")]
+        if not found:
+            raise ToolError("no figure at %s" % target)
+        if len(found) > 1:
+            raise ToolError("%s holds %d figures; name one: %s" % (
+                target, len(found), ", ".join(block["location"] for block in found)))
+        return await to_thread.run_sync(viewable, Path(found[0]["path"]))
 
     @mcp.tool()
     async def lookup(ctx: Context, tags: list[str] | None = None, search: str | None = None,

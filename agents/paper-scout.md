@@ -3,7 +3,7 @@ name: paper-scout
 description: Reads one paper of the local collection in full, against numbered sub-questions, and reports the locations that bear on them. Give it the slug of the paper and the sub-questions. It calls no API, thus several scouts can run at the same time.
 model-tier: small
 tools: Read, Grep, Glob
-mcp: toc, show, search
+mcp: toc, show, search, figure
 edit: deny
 bash: deny
 ---
