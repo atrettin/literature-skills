@@ -341,3 +341,13 @@ def test_every_rung_that_ran_is_reported(
 
     assert [item["rung"] for item in report["query"]["queries"]] == ["strict", "broad"]
     assert [item["search_query"] for item in report["query"]["queries"]] == fetch.queries
+
+
+def test_an_old_style_identifier_keeps_its_archive() -> None:
+    """The e-print of `hep-ph/0506116` is not at `e-print/0506116v1`."""
+    from lit.arxiv_search import split_id
+
+    assert split_id("hep-ph/0506116v1") == ("hep-ph/0506116", "v1")
+    assert split_id("http://arxiv.org/abs/hep-ph/0207172v2") == ("hep-ph/0207172", "v2")
+    assert split_id("http://arxiv.org/abs/1706.03621v3") == ("1706.03621", "v3")
+    assert split_id("2401.00001") == ("2401.00001", "")

@@ -212,9 +212,10 @@ def split_id(raw_id: str) -> tuple[str, str]:
     """'http://arxiv.org/abs/1706.03621v3' -> ('1706.03621', 'v3').
 
     An old-style identifier names its archive, and the archive is part of it:
-    '.../abs/hep-ph/0207172v1' -> ('hep-ph/0207172', 'v1').
+    '.../abs/hep-ph/0207172v1' -> ('hep-ph/0207172', 'v1'), and so does a
+    bare 'hep-ph/0207172v1'.
     """
-    tail = raw_id.split("/abs/", 1)[-1] if "/abs/" in raw_id else raw_id.rsplit("/", 1)[-1]
+    tail = raw_id.split("/abs/", 1)[-1]
     match = re.match(r"^(.*?)(v\d+)?$", tail)
     if not match:
         return tail, ""
