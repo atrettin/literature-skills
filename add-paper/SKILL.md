@@ -67,8 +67,9 @@ collection. Then go to the section for that place. Do not read the other one.
    otherwise. The server's admin resolves it on the Ingests page. Do not try to
    fix it, do not start a `paper-ingestor` agent (it works on the local
    collection only), and do not add a different paper instead. The code
-   `NO_ARXIV_SOURCE` means the paper is PDF-only: nobody can fix that today,
-   so say that it cannot be ingested.
+   `NO_ARXIV_SOURCE` means arXiv has no source the server can convert: a
+   PDF-only paper on a server built without PDF conversion, or no answer at
+   all. Say that it cannot be ingested there.
 
 The rest of this skill is about the local collection.
 
@@ -119,11 +120,16 @@ must report and never guess at.**
 
 #### `NO_ARXIV_SOURCE`
 
-arXiv served a PDF, an empty archive or an HTTP error. `http_status` and
-`reason` say which. A PDF-only submission carries no TeX, so this paper cannot
-be ingested. **Nothing fixes this today**: no command reads a PDF, and the
-`paper-ingestor` agent cannot help. Do not start it, and do not retry the
+arXiv served an empty archive or an HTTP error, or a PDF while the `[pdf]`
+extra is not installed. `http_status` and `reason` say which. A PDF-only paper
+is converted from its PDF when the extra is installed; a `reason` that names the
+extra means it is not, and the user decides whether to install it (several GB).
+The `paper-ingestor` agent cannot help. Do not start it, and do not retry the
 ingest. Report the paper as not ingestable. **Substitute no other paper.**
+
+A paper converted from its PDF carries the warning "converted from the PDF by
+MinerU". Its maths, tables and reading order can be wrong, and only numeric
+citations are linked: quote it with that in mind.
 
 #### `TAG_COLLISION`
 

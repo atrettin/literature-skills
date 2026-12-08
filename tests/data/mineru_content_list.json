@@ -1,0 +1,22 @@
+[
+  {"type": "header", "text": "Phys. Lett. B 1 (1999) 1", "page_idx": 0},
+  {"type": "text", "text_level": 1, "text": "A Test of the Mapping", "page_idx": 0},
+  {"type": "text", "text": "A. Author and B. Author", "page_idx": 0},
+  {"type": "text", "text": "Abstract text, which the arXiv metadata holds already.", "page_idx": 0},
+  {"type": "text", "text_level": 2, "text": "I. INTRODUCTION", "page_idx": 0},
+  {"type": "text", "text": "The **first** claim rests on earlier work [2, 4–5] and on [1] and it", "page_idx": 0},
+  {"type": "page_number", "text": "1", "page_idx": 0},
+  {"type": "text", "text": "continues on the next page.", "page_idx": 1},
+  {"type": "equation", "text": "E = m c ^ { 2 } \\tag{3}", "page_idx": 1},
+  {"type": "image", "img_path": "", "image_caption": ["Figure 1: A detector [3]."], "bbox": [100, 200, 900, 600], "page_idx": 1},
+  {"type": "text", "text_level": 2, "text": "A. Setup", "page_idx": 1},
+  {"type": "text", "text": "The <strong>setup</strong> cites a number the bibliography lacks [9].", "page_idx": 1},
+  {"type": "text", "text_level": 2, "text": "References", "page_idx": 2},
+  {"type": "list", "sub_type": "ref_text", "list_items": [
+    "[1] A. Einstein, Ann. Phys. 17 (1905) 891.",
+    "[2] P. A. M. Dirac, Proc. R. Soc. A 117 (1928) 610.",
+    "[3] E. Fermi, Z. Phys. 88 (1934) 161.",
+    "[4] W. Pauli, letter (1930).",
+    "[5] H. Yukawa, Proc. Phys. Math. Soc. Jpn. 17 (1935) 48."
+  ], "page_idx": 2}
+]

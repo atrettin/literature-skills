@@ -61,6 +61,8 @@ INSPIRE_FIELDS = (
     "arxiv_eprints", "citation_count", "texkeys",
 )
 
+ENTRY_NUMBER = re.compile(r"^\s*\[(\d+)\]\s*")  # "[12] A. Author, ..." in a bibliography read from a PDF
+
 # INSPIRE's own key style: Surname:YYYYabc. A paper whose keys look like this
 # took them from INSPIRE, and INSPIRE can hand them straight back.
 TEXKEY = re.compile(r"^[A-Za-z][\w'-]*:\d{4}[a-z]{2,3}$")
@@ -760,6 +762,11 @@ def build_entries(source_dir: Path, body: str, keys: list[str]) -> list[dict]:
     and the citation keeps its original text so the omission stays visible.
     """
     bib, items = read_bibliography(source_dir, body)
+    return entries_from(bib, items, keys)
+
+
+def entries_from(bib: dict, items: list[tuple[str, str]], keys: list[str]) -> list[dict]:
+    """The records of `build_entries`, from the .bib entries and the (key, raw text) items."""
     ordinals = {key: number for number, (key, _) in enumerate(items, start=1)}
     raws = dict(items)
     wanted = keys or list(raws) or list(bib)
@@ -1263,7 +1270,33 @@ def collect(
     The tags come from the store, so a work another paper already cites keeps
     the tag that paper's chapters already name.
     """
-    entries = build_entries(source_dir, body, collect_cite_keys(body))
+    return tagged(build_entries(source_dir, body, collect_cite_keys(body)), arxiv_id,
+                  literature_root, warnings)
+
+
+def collect_from_strings(
+    raws: list[str], arxiv_id: str, literature_root: Path, warnings: list[str]
+) -> tuple[list[dict], dict[str, list[str]]]:
+    """`collect` for a bibliography read from a PDF, one string per entry.
+
+    An entry's key is its own number, "[12] ..." giving "12", or else its place
+    in the list, so a citation "[12]" in the text names it. In a numbered list,
+    a string without a number is the rest of the entry before it.
+    """
+    numbered = sum(bool(ENTRY_NUMBER.match(raw)) for raw in raws) * 2 > len(raws)
+    items: list[tuple[str, str]] = []
+    for place, raw in enumerate(raws, start=1):
+        number = ENTRY_NUMBER.match(raw)
+        if numbered and not number and items:  # the rest of an entry a column or page cut
+            items[-1] = (items[-1][0], items[-1][1] + " " + raw)
+        else:
+            items.append((number.group(1) if number else str(place), raw[number.end():] if number else raw))
+    return tagged(entries_from({}, items, []), arxiv_id, literature_root, warnings)
+
+
+def tagged(
+    entries: list[dict], arxiv_id: str, literature_root: Path, warnings: list[str]
+) -> tuple[list[dict], dict[str, list[str]]]:
     resolve(entries, arxiv_id, warnings)
 
     try:

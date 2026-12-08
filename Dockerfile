@@ -11,8 +11,13 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY lit lit
 # The rerank model goes into the image, so a fresh container ranks from its first search.
-RUN pip install --no-cache-dir ".[server,rerank]" \
-    && python -c "import sys; from lit import rerank; sys.exit(rerank.download_model())"
+# `--build-arg PDF=1` adds MinerU and its models, for papers arXiv holds only as
+# a PDF. The image grows from about 0.8 GB to about 12 GB, most of it torch
+# with its CUDA libraries, which a GPU host needs.
+ARG PDF=0
+RUN pip install --no-cache-dir ".[server,rerank$([ "$PDF" = 1 ] && echo ,pdf)]" \
+    && python -c "import sys; from lit import rerank; sys.exit(rerank.download_model())" \
+    && if [ "$PDF" = 1 ]; then mineru-models-download --tier basic; fi
 
 ENV LITERATURE_ROOT=/data/literature LITERATURE_SOURCE_CACHE=/data/source-cache HOST=0.0.0.0 PORT=8000
 VOLUME /data

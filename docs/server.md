@@ -25,6 +25,11 @@ docker compose up -d --build
   (`restart: unless-stopped`).
 - **The image:** it holds the code, ghostscript and librsvg for figures, and
   the rerank model. It never holds a paper.
+- **PDF-only papers:** the default image ends them in `NO_ARXIV_SOURCE`. Build
+  it with `docker compose build --build-arg PDF=1` to convert them with MinerU
+  (see [ingest.md](ingest.md)). The image grows from about 0.8 GB to about
+  12 GB, most of it torch with its CUDA libraries; pass an NVIDIA GPU to the
+  container. On a CPU a paper takes minutes and about 6.5 GB of memory.
 
 ### Settings (`.env`)
 
