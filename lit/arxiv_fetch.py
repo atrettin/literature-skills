@@ -273,6 +273,14 @@ class NoSource(RuntimeError):
         self.reason = message
 
 
+class PdfOnly(NoSource):
+    """arXiv served a PDF: a PDF-only submission, which `lit/pdf_ingest.py` can convert."""
+
+    def __init__(self, message: str, pdf: bytes) -> None:
+        super().__init__(message)
+        self.pdf = pdf
+
+
 class MetadataUnavailable(RuntimeError):
     """arXiv did not answer for the paper, so its identity is unknown.
 
@@ -297,8 +305,8 @@ class ParserFailure(RuntimeError):
 def download_source(arxiv_id: str, work_dir: Path) -> Path:
     """Download the e-print, or take it from the source cache, and extract it.
 
-    The cache keeps the payload as it arrived, a PDF included: the PDF still
-    raises `NoSource` today, and a PDF conversion can read it later.
+    The cache keeps the payload as it arrived, a PDF included. A PDF raises
+    `PdfOnly`, which carries it to the PDF conversion.
     """
     url = EPRINT_URL % arxiv_id
     payload = source_cache.load("arxiv", arxiv_id)
@@ -328,10 +336,7 @@ def download_source(arxiv_id: str, work_dir: Path) -> Path:
         payload_plain = payload
 
     if payload_plain[:5] == b"%PDF-":
-        raise NoSource(
-            "arXiv served a PDF for %s, not TeX source. This paper cannot be "
-            "ingested automatically." % arxiv_id
-        )
+        raise PdfOnly("arXiv served a PDF for %s, not TeX source" % arxiv_id, pdf=payload_plain)
 
     try:
         with tarfile.open(fileobj=io.BytesIO(payload_plain)) as archive:
@@ -1875,8 +1880,16 @@ def convert(args) -> dict:
         version = metadata.get("version") or ""
         # No courtesy delay here: the gate paces every arXiv request, and this
         # one waits behind the metadata request above by itself.
-        source_dir = download_source(
-            split_id(args.arxiv_id)[0] + version if version else args.arxiv_id, work_dir)
+        try:
+            source_dir = download_source(
+                split_id(args.arxiv_id)[0] + version if version else args.arxiv_id, work_dir)
+        except PdfOnly as error:
+            from lit import pdf_ingest, pdf_mineru  # pdf_ingest imports this module
+
+            if not pdf_mineru.available():
+                raise NoSource("%s. Install the [pdf] extra (MinerU) to convert the PDF."
+                               % error.reason)
+            return pdf_ingest.convert(args, metadata, publication, error.pdf, warnings, work_dir)
 
         main_tex = find_main_tex(source_dir)
         raw = inline_inputs(strip_comments(read_text(main_tex)), main_tex.parent, source_dir)
@@ -2128,7 +2141,7 @@ def build_manifest(
         "abstract": abstract or metadata.get("summary", ""),
         "ingested": date.today().isoformat(),
         "parser": parser_used,
-        "main_tex": str(main_tex.relative_to(source_dir)),
+        "main_tex": str(main_tex.relative_to(source_dir)) if main_tex else "",  # none for a PDF
         "chapters": [
             {
                 # The stem is shared by the stored text, `text/<stem>.jsonl`,

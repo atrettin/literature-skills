@@ -235,6 +235,10 @@ the default there. A cheaper model costs less and reads less well.
 | Parameter | Where | Now | What it does |
 |---|---|---|---|
 | `DEFAULT_MAX_CHAPTER_BYTES` | `lit/arxiv_fetch.py` | 40000 | The script divides a section larger than this across more than one file. The value sets how much context one chapter costs an agent that reads it. |
+| `OPTIONS` | `lit/pdf_mineru.py` | `effort="medium"` | How hard MinerU reads a PDF-only paper: `medium` is its pipeline backend, layout and formula recognition and OCR with no VLM. `high` adds a VLM, too heavy for a laptop. `docs/pdf-tournament.md` measured the choice. |
+| `CROP_DPI` | `lit/pdf_mineru.py` | 216 | The resolution a figure of a PDF-only paper is cropped at. |
+| `BIB_ITEM` majority | `lit/pdf_mineru.py` | more than half | A list MinerU labels as references is a bibliography when more than half its items start with "[n]"; otherwise it is affiliations or notes, and stays text. |
+| `MAX_RANGE` | `lit/pdf_ingest.py` | 50 | The widest range "[a–b]" read as citations in a PDF-only paper. A wider one is an interval, not citations. |
 | `FIGURE_WIDTH_PX` | `lit/arxiv_fetch.py` | 500 | The display width of a figure in a chapter. |
 | `ID_BATCH` | `lit/arxiv_search.py` | 100 | How many identifiers one `id_list` request asks arXiv about. A bibliography holds fewer references than this, so one request answers a whole paper. A lower value sends more requests, and each one waits `COURTESY_DELAY_S`. The API accepts up to 2000. |
 | `RENDER_DPI` | `lit/convert_figures.py` | 300 | The resolution that the script renders a vector figure at. A higher value is easier to read and larger on disk. |

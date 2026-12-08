@@ -392,3 +392,13 @@ Independent of the tool, 30 of the 32 arXiv PDFs carry hyperref link targets
 with `page.get_links()`. Scans and old PDF-only papers have none: there only
 "[n]" against MinerU's numbered bibliography by regex is possible, with an LLM
 pass that chooses entries by index as a later option for author-year citations.
+
+## Correction: the "PDF-only" old papers
+
+The eyeball set came from earlier `NO_ARXIV_SOURCE` failures. At least one of
+them, hep-ph/0506116, has TeX source: `arxiv_search.split_id` dropped the archive
+of a bare old-style identifier, so the ingest asked for `e-print/0506116v1` and
+got a 404. With that fixed it ingests from TeX. The other old-style failures
+should be retried before they are counted as PDF-only. The same paper, forced
+through the PDF path, gave the same six chapters, 64 of 64 references and 15 of
+16 figures.

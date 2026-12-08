@@ -29,6 +29,8 @@ the commands share.
 | `reference_store.py` | `.references.jsonl`: the records, their tags, and merging one into another |
 | `add_paper.py` | the ingest driver, which calls the stages below and prints the report |
 | `arxiv_fetch.py`, `convert_figures.py`, `references.py` | the conversion stages: source, chapters, figures, bibliography |
+| `pdf_ingest.py`, `pdf_mineru.py`, `pdf_markdown.py` | a PDF-only paper: MinerU's reading of the PDF as blocks, then chapters (the `[pdf]` extra) |
+| `pdf_bench.py` | scores a PDF converter against the TeX conversions |
 | `blocks.py` | the stored form of a chapter: one JSON block per line, and the parse that builds it |
 | `render.py`, `render_report.py` | what a person reads: the collection in one flavor, and the `lit:` markers of a report resolved into links |
 | `write_index.py`, `collection_index.py`, `update_references.py` | the rendered views: `INDEX.md`, the collection table, `REFERENCES.md` and the pages |
@@ -109,7 +111,10 @@ which only OCR can read. `--dpi` and `--clean` (no damage) make other variants.
 The damage comes from the `SCAN_*` constants, which the file name does not
 record, so delete the old copies after a change to those constants.
 
-`run` scores a converter on both variants and prints one table for each. A
+`run` scores a converter on both variants and prints one table for each. The
+converter in use is `lit.pdf_mineru:convert`, which needs the `[pdf]` extra;
+`MINERU_CACHE=DIR` keeps MinerU's output per PDF, so a change of the mapping
+scores again in seconds. A
 converter is a function `convert(pdf, work_dir) -> list[dict]` that returns
 blocks in the stored form (`lit/blocks.py`). The docstring of `lit/pdf_bench.py`
 defines the scores. `pdftotext` is the baseline: it gives the floor on `text`,

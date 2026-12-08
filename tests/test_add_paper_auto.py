@@ -177,6 +177,48 @@ def test_no_source_is_its_own_exception(
     assert reports[0]["exception"]["http_status"] == 403
 
 
+def pdf_only(arxiv_id: str, work_dir: Path) -> Path:
+    from lit import arxiv_fetch
+
+    raise arxiv_fetch.PdfOnly("arXiv served a PDF for %s, not TeX source" % arxiv_id, pdf=b"%PDF-1.4")
+
+
+def test_a_pdf_only_paper_without_the_pdf_extra_names_it(
+    collection: Path, small_paper: dict, inspire_silent: FakeInspire,
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lit import arxiv_fetch, pdf_mineru
+
+    monkeypatch.setattr(arxiv_fetch, "download_source", pdf_only)
+    monkeypatch.setattr(pdf_mineru, "available", lambda: False)
+    status, reports = run(collection, "--auto", ARXIV_ID)
+
+    assert status == 2
+    assert reports[0]["exception"]["code"] == "NO_ARXIV_SOURCE"
+    assert "[pdf] extra" in reports[0]["exception"]["reason"]
+
+
+def test_a_pdf_only_paper_is_converted_from_its_pdf(
+    collection: Path, small_paper: dict, inspire_silent: FakeInspire,
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lit import arxiv_fetch, pdf_mineru, references
+
+    items = json.loads((Path(__file__).parent / "data" / "mineru_content_list.json").read_text())
+    monkeypatch.setattr(arxiv_fetch, "download_source", pdf_only)
+    monkeypatch.setattr(pdf_mineru, "available", lambda: True)
+    monkeypatch.setattr(pdf_mineru, "content_list", lambda pdf: items)
+    monkeypatch.setattr(pdf_mineru, "crop_figures", lambda pdf, files, out_dir: None)
+    monkeypatch.setattr(references, "resolve", lambda entries, arxiv_id, warnings: entries)
+    status, reports = run(collection, "--auto", ARXIV_ID)
+
+    assert status == 0, reports
+    assert reports[0]["parser"] == "mineru"
+    stored = json.loads((collection / SLUG / paths.PAPER_NAME).read_text())
+    assert stored["parser"] == "mineru" and len(stored["references"]) == 5
+    assert (collection / SLUG / "chapters").is_dir()
+
+
 def test_a_metadata_failure_is_reported_and_writes_nothing(
     collection: Path, small_paper: dict, inspire_silent: FakeInspire,
     monkeypatch: pytest.MonkeyPatch

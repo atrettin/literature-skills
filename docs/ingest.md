@@ -101,8 +101,29 @@ nothing can write gives a lock inside one process, and the report says so with
 **A downloaded source is kept.** The e-print arXiv sent is stored, unchanged, in
 a cache that outlives the ingest, so a paper converted again — to fix it, or
 after a change to the conversion — reads its source from disk instead of
-downloading it again. A PDF-only submission is kept as well; today it still
-ends in `NO_ARXIV_SOURCE`, and a PDF conversion can read it later.
+downloading it again. A PDF-only submission is kept as well.
+
+**A PDF-only paper is converted from its PDF**, when the `[pdf]` extra is
+installed (`pip install ".[pdf]"`: about 2.5 GB with its models on a Mac, and far more on Linux, where torch brings its CUDA libraries). Without it the
+paper ends in `NO_ARXIV_SOURCE`, with a `reason` that names the extra.
+`lit/pdf_ingest.py` reads the PDF with MinerU (`lit/pdf_mineru.py`), a scan
+without a text layer included, and writes the same chapters, figures and
+`paper.json` as the TeX path, with `parser` set to `mineru`:
+
+- The chapters are cut at the level-1 headings. The title, authors and abstract
+  before the first one are dropped, since the arXiv metadata holds them. A paper
+  with no heading at all is one chapter, "Text".
+- The bibliography is resolved as for a TeX paper. A numeric citation, "[3]",
+  "[3, 5]" or "[5–7]", becomes a `[cite: ...]` marker when the bibliography holds
+  every number in it. Author-year citations and cross-references ("Eq. (3)")
+  stay plain text.
+- Each figure is cropped from its page.
+- The report carries the warning "converted from the PDF by MinerU": the maths,
+  the tables and the reading order can be wrong.
+
+`docs/pdf-tournament.md` holds the comparison that chose MinerU. It takes about
+1 s a page with a text layer and 2.5 s a scanned page on an M3 Pro, and about
+6.5 GB of memory.
 
 | Variable | Means |
 |---|---|

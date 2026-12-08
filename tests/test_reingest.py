@@ -33,7 +33,7 @@ from pathlib import Path
 
 import pytest
 
-from lit import arxiv_fetch, paths, reference_store, references
+from lit import arxiv_fetch, paths, pdf_mineru, reference_store, references
 
 ROOT = paths.default_root()
 DIFF_LINES = 60
@@ -85,6 +85,7 @@ def convert_tex(manifest: dict, scratch: Path,
     monkeypatch.setattr(arxiv_fetch, "fetch_metadata_by_id", lambda arxiv_id: record)
     tags = key_tags(manifest)
     monkeypatch.setattr(references, "collect", lambda *args: ([], tags))
+    monkeypatch.setattr(references, "collect_from_strings", lambda *args: ([], tags))  # a PDF's
     fresh = arxiv_fetch.convert(Namespace(
         arxiv_id=manifest["arxiv_id"], slug="paper", literature_root=scratch,
         max_chapter_bytes=arxiv_fetch.DEFAULT_MAX_CHAPTER_BYTES, force=True,
@@ -93,9 +94,10 @@ def convert_tex(manifest: dict, scratch: Path,
     return fresh, scratch / "paper"
 
 
-# The stored `parser` names the conversion that made the paper. A converter of
-# another kind, PDF for one, adds its entry here.
-CONVERTERS = {"texsoup": convert_tex, "fallback": convert_tex}
+# The stored `parser` names the conversion that made the paper. A PDF-only paper
+# goes through the same `arxiv_fetch.convert`, which takes the PDF path itself;
+# it needs the [pdf] extra.
+CONVERTERS = {"texsoup": convert_tex, "fallback": convert_tex, "mineru": convert_tex}
 
 
 def figure_files(manifest: dict) -> list[str]:
@@ -138,6 +140,8 @@ def test_reingest(slug: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     converter = CONVERTERS.get(manifest.get("parser", ""))
     if converter is None or not manifest.get("arxiv_id"):
         pytest.skip("no converter for parser %r" % manifest.get("parser"))
+    if manifest.get("parser") == "mineru" and not pdf_mineru.available():
+        pytest.skip("a PDF-only paper needs the [pdf] extra")
 
     fresh, fresh_dir = converter(manifest, tmp_path, monkeypatch)
 

@@ -31,6 +31,7 @@ This file provides guidance to OpenCode agents working in this repository.
 ## Critical Notes
 
 - **Rate Limiting**: The arXiv and INSPIRE-HEP APIs enforce rate limits. `lit/rate_gate.py` ensures compliance across processes. Avoid parallel API calls.
+- **PDF-only Papers**: With the `[pdf]` extra (MinerU, large), `add-paper` converts a paper that arXiv holds only as a PDF (`lit/pdf_ingest.py`, `parser: mineru`). Without it, the paper ends in `NO_ARXIV_SOURCE`.
 - **Literature Directory**: Git ignores `literature/` and `*.pdf`/`*.eps` files. Papers are copyrighted and must not be committed.
 - **Flavor Rendering**: The collection is rendered in a specific flavor (`vscode` or `obsidian`). `litdb init --flavor` records it when a collection starts; use `litdb render --flavor` to change it.
 - **Scope Handling**: Commands use `--scope` to target specific papers or chapters. Defaults vary by command.

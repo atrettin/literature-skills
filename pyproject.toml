@@ -29,6 +29,12 @@ rerank = ["flashrank>=0.2.9"]
 # `litdb serve`: the shared collection as web pages and an MCP endpoint. The MCP
 # SDK brings the web framework (Starlette) and the server (uvicorn) with it.
 server = ["mcp>=2.3,<3", "jinja2>=3.1", "markdown-it-py>=3.0", "mdit-py-plugins>=0.4"]
+# Converts a paper that arXiv holds only as a PDF, scans included, with
+# MinerU's pipeline backend (layout, formula recognition, OCR; no VLM). Large:
+# about 1.6 GB installed with torch, and 840 MB of models fetched on first use
+# (or by `mineru-models-download --tier basic`); about 6.5 GB of memory while
+# it converts. Without it a PDF-only paper ends in NO_ARXIV_SOURCE.
+pdf = ["mineru[torch]==4.3.0"]
 dev = ["pytest>=8.0", "pyright>=1.1.390"]
 
 [project.scripts]
