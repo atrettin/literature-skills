@@ -402,3 +402,14 @@ got a 404. With that fixed it ingests from TeX. The other old-style failures
 should be retried before they are counted as PDF-only. The same paper, forced
 through the PDF path, gave the same six chapters, 64 of 64 references and 15 of
 16 figures.
+
+## After the ingest: no float dropped
+
+`lit/pdf_mineru.py` as the ingest uses it differs from the tuned converter in
+one way that the score sees: a figure or table is never dropped. One without a
+"Figure n:" caption stays as an unnumbered figure, and captions on a page of
+their own are paired with the figures on the pages after them when the counts
+agree (astro-ph/9501001, a PostScript submission, has all three figures so).
+Holdout, both variants: **0.880 / 0.877**, after 0.871 / 0.867 at the first
+holdout run of the committed code. On the scans figure recall went from 0.78 to
+0.98, and no other metric moved by more than 0.01.

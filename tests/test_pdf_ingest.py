@@ -135,3 +135,57 @@ def test_a_mineru_failure_is_a_parser_failure(tmp_path: Path, monkeypatch: pytes
                            store_root=tmp_path, no_references=False, dry_run=False, max_chapter_bytes=40000)
     with pytest.raises(arxiv_fetch.ParserFailure, match="out of memory"):
         pdf_ingest.convert(args, {}, {}, b"%PDF-1.4", [], tmp_path)
+
+
+def test_a_postscript_submission_goes_to_the_pdf_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import shutil
+    import tarfile
+
+    from lit import arxiv_fetch, source_cache
+
+    if not shutil.which("gs"):
+        pytest.skip("Ghostscript is not installed")
+    page = b"%!PS-Adobe-2.0\n/Times-Roman findfont 12 scalefont setfont 72 720 moveto (Text) show showpage\n"
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as tar:
+        info = tarfile.TarInfo("paper.ps")
+        info.size = len(page)
+        tar.addfile(info, io.BytesIO(page))
+    monkeypatch.setattr(source_cache, "load", lambda kind, arxiv_id: archive.getvalue())
+
+    with pytest.raises(arxiv_fetch.PdfOnly, match="PostScript") as raised:
+        arxiv_fetch.download_source("astro-ph/9901001", tmp_path)
+    assert raised.value.pdf[:5] == b"%PDF-"
+
+
+def test_no_float_is_lost_and_captions_on_their_own_page_are_paired() -> None:
+    captions = [{"type": "text", "text": "Fig. %d. Plot %d." % (n, n), "page_idx": 4} for n in (1, 2)]
+    charts = [{"type": "chart", "bbox": box, "page_idx": page}
+              for page, box in ((5, [100, 100, 500, 400]), (6, [100, 100, 500, 300]), (6, [100, 500, 600, 900]))]
+    charts[0]["chart_caption"] = ["dN/dE"]  # an axis label, taken for a caption
+
+    result, _ = pdf_mineru.to_blocks(captions + charts)
+    assert [(b["number"], b["file"]) for b in result if b["kind"] == "figure"] == \
+        [("1", "page5-100-100-500-400.png"), ("2", "page6-100-100-600-900.png")]
+    assert next(b["caption"] for b in result if b["kind"] == "figure") == "Plot 1. [dN/dE]"
+
+    result, _ = pdf_mineru.to_blocks(captions[:1] + charts)  # the counts disagree: everything stays
+    assert [(b["number"], b["file"]) for b in result if b["kind"] == "figure"] == \
+        [("1", ""), ("", "page5-100-100-500-400.png"), ("", "page6-100-100-500-300.png"),
+         ("", "page6-100-500-600-900.png")]
+
+    bodiless = {"type": "table", "table_caption": ["Table 1: Rates."], "bbox": [0, 0, 9, 9], "page_idx": 0}
+    odd = {"type": "image", "image_caption": ["(a)"], "bbox": [1, 1, 9, 9], "page_idx": 0}
+    result, _ = pdf_mineru.to_blocks([bodiless, odd])
+    assert [(b["kind"], b["caption"], b["file"]) for b in result] == \
+        [("figure", "Rates.", "page0-0-0-9-9.png"), ("figure", "(a)", "page0-1-1-9-9.png")]
+
+
+def test_the_postscript_of_most_pages_comes_first(tmp_path: Path) -> None:
+    from lit import arxiv_fetch
+
+    text, figures = tmp_path / "paper.ps", tmp_path / "figs.ps"
+    text.write_bytes(b"%!PS-Adobe-2.0\n%%Pages: 13 1\n")
+    figures.write_bytes(b"%!PS-Adobe-1.0\n%%Pages: 3 3\n" + b"% plot\n" * 100)
+    assert sorted([figures, text], key=arxiv_fetch.postscript_order) == [text, figures]

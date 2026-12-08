@@ -306,7 +306,8 @@ def download_source(arxiv_id: str, work_dir: Path) -> Path:
     """Download the e-print, or take it from the source cache, and extract it.
 
     The cache keeps the payload as it arrived, a PDF included. A PDF raises
-    `PdfOnly`, which carries it to the PDF conversion.
+    `PdfOnly`, which carries it to the PDF conversion; so does a PostScript
+    submission (no .tex, a .ps), converted to PDF by Ghostscript.
     """
     url = EPRINT_URL % arxiv_id
     payload = source_cache.load("arxiv", arxiv_id)
@@ -341,12 +342,32 @@ def download_source(arxiv_id: str, work_dir: Path) -> Path:
     try:
         with tarfile.open(fileobj=io.BytesIO(payload_plain)) as archive:
             extract_safely(archive, source_dir)
-        return source_dir
     except tarfile.ReadError:
-        pass
-
-    (source_dir / "main.tex").write_bytes(payload_plain)
+        name = "paper.ps" if payload_plain[:4] == b"%!PS" else "main.tex"
+        (source_dir / name).write_bytes(payload_plain)
+    postscript = sorted(source_dir.rglob("*.ps"), key=postscript_order)
+    if postscript and not any(source_dir.rglob("*.tex")):
+        raise PdfOnly("arXiv holds %s as PostScript, not TeX source" % arxiv_id,
+                      pdf=postscript_to_pdf(postscript, work_dir / "postscript.pdf"))
     return source_dir
+
+
+def postscript_order(path: Path) -> tuple[int, int]:
+    """The text first: the file of most pages (its "%%Pages: 13"), then the largest."""
+    with path.open("rb") as handle:
+        pages = re.search(rb"^%%Pages:\s*(\d+)", handle.read(4096), re.M)
+    return -int(pages.group(1)) if pages else 0, -path.stat().st_size
+
+
+def postscript_to_pdf(files: list[Path], target: Path) -> bytes:
+    """A PostScript submission as one PDF, in `postscript_order`."""
+    try:
+        convert_figures.run_tool(["gs", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dQUIET",
+                                  "-sDEVICE=pdfwrite", "-sOutputFile=%s" % target]
+                                 + [str(path) for path in files])
+    except convert_figures.ConversionError as error:
+        raise NoSource("the PostScript could not be converted to PDF: %s" % error)
+    return target.read_bytes()
 
 
 def extract_safely(archive: tarfile.TarFile, destination: Path) -> None:

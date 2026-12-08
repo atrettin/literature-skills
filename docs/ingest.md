@@ -106,6 +106,9 @@ downloading it again. A PDF-only submission is kept as well.
 **A PDF-only paper is converted from its PDF**, when the `[pdf]` extra is
 installed (`pip install ".[pdf]"`: about 2.5 GB with its models on a Mac, and far more on Linux, where torch brings its CUDA libraries). Without it the
 paper ends in `NO_ARXIV_SOURCE`, with a `reason` that names the extra.
+An old submission that arXiv holds as PostScript (an archive with a `.ps` and
+no `.tex`) takes the same path: Ghostscript turns it into one PDF, the file of
+most pages (the text) first.
 `lit/pdf_ingest.py` reads the PDF with MinerU (`lit/pdf_mineru.py`), a scan
 without a text layer included, and writes the same chapters, figures and
 `paper.json` as the TeX path, with `parser` set to `mineru`:
@@ -117,7 +120,11 @@ without a text layer included, and writes the same chapters, figures and
   "[3, 5]" or "[5–7]", becomes a `[cite: ...]` marker when the bibliography holds
   every number in it. Author-year citations and cross-references ("Eq. (3)")
   stay plain text.
-- Each figure is cropped from its page.
+- Each figure is cropped from its page, and no figure or table is dropped. One
+  with no "Figure 3:" caption stays, unnumbered, with whatever caption text it
+  has; a table MinerU read no rows for stays as the crop of it. Captions on a
+  page of their own, with the figures on the pages after (old journals), are
+  paired in order when their counts agree; otherwise both stay as they are.
 - The report carries the warning "converted from the PDF by MinerU": the maths,
   the tables and the reading order can be wrong.
 

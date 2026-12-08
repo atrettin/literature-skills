@@ -16,16 +16,20 @@ from __future__ import annotations
 import hashlib
 import html
 import importlib.util
+import json
 import os
 import pickle
 import re
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 from lit import pdf_markdown
 from lit.references import ENTRY_NUMBER
 
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
-OPTIONS = dict(effort="medium", parse_mode="auto", image_analysis=False)
+OPTIONS: dict[str, Any] = dict(effort="medium", parse_mode="auto", image_analysis=False)
 # A developer cache of the middle JSON, so that a change of the mapping
 # re-scores in `lit/pdf_bench.py` in seconds. Off unless set.
 CACHE = os.environ.get("MINERU_CACHE")
@@ -69,6 +73,26 @@ def middle_json(pdf: Path):
 
 
 def content_list(pdf: Path) -> list[dict]:
+    """MinerU's content list, computed in a fresh process.
+
+    MinerU forks its render workers. On macOS, a fork from a process that has
+    made network requests (an ingest has) dies in Network.framework's atfork
+    handler. A child started by posix_spawn (`close_fds=False`, see
+    `convert_figures.run_tool`) has made none, so its forks are safe.
+    """
+    out = pdf.with_name(pdf.name + ".content.json")
+    result = subprocess.run([sys.executable, "-m", "lit.pdf_mineru", str(pdf), str(out)],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            close_fds=False, check=False)
+    if result.returncode != 0:
+        raise RuntimeError("MinerU exited with status %d (its log is on stderr)" % result.returncode)
+    try:
+        return json.loads(out.read_text(encoding="utf-8"))
+    finally:
+        out.unlink()
+
+
+def content_list_here(pdf: Path) -> list[dict]:
     from mineru.render.content_list import render_content_list  # pyright: ignore[reportMissingImports]
 
     return render_content_list(middle_json(pdf))
@@ -107,19 +131,50 @@ def paragraph(text: str) -> dict:
 
 
 def visual(item: dict) -> list[dict]:
-    """A figure or table block for each "Figure 3: …" caption; a subfigure label alone makes none.
+    """A figure or table block for each "Figure 3: …" caption, and one block at least: no float is lost.
 
     The caption decides the kind: a "Figure" may be laid out as a table, and the other way round.
     Two floats side by side can share one layout box, and so its caption list, and its crop.
+    A float with no such caption keeps whatever caption text it has, unnumbered. A table
+    MinerU read no body for is kept as a figure, so its crop holds what it shows.
     """
-    found = list(filter(None, map(pdf_markdown.caption, item.get(f"{item['type']}_caption") or [])))
-    if not found and item["type"] == "table" and item.get("table_body"):
-        found = [{"kind": "table", "number": "", "caption": "", "anchor": ""}]
+    captions = item.get(f"{item['type']}_caption") or []
+    body = item.get("table_body", "")
+    found = list(filter(None, map(pdf_markdown.caption, captions))) or [
+        {"kind": "table" if item["type"] == "table" and body else "figure", "number": "",
+         "caption": plain(" ".join(captions)), "anchor": ""}]
     box = item.get("bbox")
     crop = "page%d-%d-%d-%d-%d.png" % (item.get("page_idx", 0), *(max(0, int(v)) for v in box)) \
         if box and len(box) == 4 else ""
-    body = item.get("table_body", "")
-    return [{**block, "tex": body} if block["kind"] == "table" else {**block, "file": crop} for block in found]
+    return [{**block, "tex": body} if block["kind"] == "table" and body else
+            {**{k: v for k, v in block.items() if k != "tex"}, "kind": "figure", "file": crop}
+            for block in found]
+
+
+def pair_floats(result: list[dict]) -> list[dict]:
+    """Captions on a page of their own, and the figures on the pages after it, paired in order.
+
+    Old journal submissions laid them out so. A figure's pieces on one page are one
+    figure, cropped by the box around them all; any caption text of theirs is
+    appended in brackets. Only when the numbered captions without an image and
+    the pages of unnumbered figures agree in count:
+    otherwise both stay as they are, each kept.
+    """
+    lone = [b for b in result if b["kind"] == "figure" and b["number"] and not b["file"]]
+    pages: dict[int, list[dict]] = {}
+    for block in result:
+        found = FIGURE_FILE.match(block.get("file") or "") if block["kind"] == "figure" else None
+        if found and not block["number"]:  # its caption, if any, no "Figure 3:": an axis label, say
+            pages.setdefault(int(found.group(1)), []).append(block)
+    if not lone or len(lone) != len(pages):
+        return result
+    for figure, (page, group) in zip(lone, pages.items()):
+        boxes = [list(map(int, FIGURE_FILE.match(b["file"]).groups()[1:])) for b in group]  # type: ignore[union-attr]
+        figure["file"] = "page%d-%d-%d-%d-%d.png" % (page, min(b[0] for b in boxes), min(b[1] for b in boxes),
+                                                    max(b[2] for b in boxes), max(b[3] for b in boxes))
+        figure["caption"] = " ".join([figure["caption"]] + ["[%s]" % b["caption"] for b in group if b["caption"]])
+    paired = {id(b) for group in pages.values() for b in group}
+    return [b for b in result if id(b) not in paired]
 
 
 def to_blocks(items: list[dict]) -> tuple[list[dict], list[str]]:
@@ -188,7 +243,7 @@ def to_blocks(items: list[dict]) -> tuple[list[dict], list[str]]:
         elif kind == "code":
             result.append({"kind": "code", "text": item.get("code_body", ""), "anchor": ""})
             joinable = None
-    return split_bibliography(result, bibliography)
+    return split_bibliography(pair_floats(result), bibliography)
 
 
 def split_bibliography(result: list[dict], bibliography: list[str]) -> tuple[list[dict], list[str]]:
@@ -231,7 +286,10 @@ def convert(pdf: Path, work_dir: Path) -> list[dict]:
     return to_blocks(content_list(pdf))[0]
 
 
-if __name__ == "__main__":  # the TeX cleanup's check
+if __name__ == "__main__" and len(sys.argv) == 3:  # `content_list`'s child: PDF, JSON out
+    Path(sys.argv[2]).write_text(json.dumps(content_list_here(Path(sys.argv[1])), default=str),
+                                 encoding="utf-8")
+elif __name__ == "__main__":  # the TeX cleanup's check
     assert tex(r"\begin{aligned} { h _ { 1 } = x , } \\ { y } \\ \end{aligned}\tag{1}") == \
         r"\begin{aligned}  h _1 = x ,  \\  y  \end{aligned}"
     assert tex(r"\frac { d ^ { 2 } } { d Q } \left\{ a \right\}") == r"\frac { d ^2 } { d Q } \left\{ a \right\}"
