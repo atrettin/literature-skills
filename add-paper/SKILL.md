@@ -120,9 +120,9 @@ must report and never guess at.**
 
 #### `NO_ARXIV_SOURCE`
 
-arXiv served an empty archive or an HTTP error, or a PDF while the `[pdf]`
-extra is not installed. `http_status` and `reason` say which. A PDF-only paper
-is converted from its PDF when the extra is installed; a `reason` that names the
+arXiv served an empty archive or an HTTP error, or a PDF or PostScript while
+the `[pdf]` extra is not installed. `http_status` and `reason` say which. Such a
+paper is converted from its PDF when the extra is installed; a `reason` that names the
 extra means it is not, and the user decides whether to install it (several GB).
 The `paper-ingestor` agent cannot help. Do not start it, and do not retry the
 ingest. Report the paper as not ingestable. **Substitute no other paper.**

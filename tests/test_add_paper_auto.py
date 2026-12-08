@@ -205,6 +205,7 @@ def test_a_pdf_only_paper_is_converted_from_its_pdf(
     from lit import arxiv_fetch, pdf_mineru, references
 
     items = json.loads((Path(__file__).parent / "data" / "mineru_content_list.json").read_text())
+    items.insert(-2, {"type": "chart", "bbox": [0, 0, 500, 500], "page_idx": 1})  # no caption: kept
     monkeypatch.setattr(arxiv_fetch, "download_source", pdf_only)
     monkeypatch.setattr(pdf_mineru, "available", lambda: True)
     monkeypatch.setattr(pdf_mineru, "content_list", lambda pdf: items)
@@ -217,6 +218,8 @@ def test_a_pdf_only_paper_is_converted_from_its_pdf(
     stored = json.loads((collection / SLUG / paths.PAPER_NAME).read_text())
     assert stored["parser"] == "mineru" and len(stored["references"]) == 5
     assert (collection / SLUG / "chapters").is_dir()
+    assert [f["number"] for f in stored["figures"]] == ["1", ""]
+    assert "page1-0-0-500-500.png" in (collection / SLUG / "figures" / "FIGURES.md").read_text()
 
 
 def test_a_metadata_failure_is_reported_and_writes_nothing(

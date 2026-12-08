@@ -117,8 +117,8 @@ whether the collection has it. `--full` adds the rest — URLs, INSPIRE ids,
 `pages`, `coverage`, `query.term_weights`, `query.queries`, `enrichment`.
 
 `litdb add-paper` takes arXiv identifiers only. A title is a usage error (exit
-1) that points to `litdb find --title`. A paper arXiv holds only as a PDF is
-converted from the PDF when the `[pdf]` extra is installed (see
+1) that points to `litdb find --title`. A paper arXiv holds only as a PDF, or
+as PostScript, is converted from the PDF when the `[pdf]` extra is installed (see
 [ingest.md](ingest.md)).
 
 The order weighs each term of the topic by how rare it is among the candidates.
