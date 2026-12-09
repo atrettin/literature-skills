@@ -113,16 +113,20 @@ most pages (the text) first.
 without a text layer included, and writes the same chapters, figures and
 `paper.json` as the TeX path, with `parser` set to `mineru`:
 
-- The chapters are cut at the level-1 headings. The title, authors and abstract
-  before the first one are dropped, since the arXiv metadata holds them. A paper
+- The chapters are cut at the level-1 headings. What comes before the first
+  one is chapter 0, "Front matter": the title, authors and abstract again, or
+  the whole body of a letter whose only heading is "Acknowledgments". A paper
   with no heading at all is one chapter, "Text".
 - The bibliography is resolved as for a TeX paper. A numeric citation, "[3]",
   "[3, 5]" or "[5–7]", becomes a `[cite: ...]` marker when the bibliography holds
-  every number in it. Author-year citations and cross-references ("Eq. (3)")
-  stay plain text.
+  every number in it, its entries numbered "[3]" or "3.". An unnumbered
+  bibliography links nothing. Author-year citations and cross-references
+  ("Eq. (3)") stay plain text.
 - Each figure is cropped from its page, and no figure or table is dropped. One
   with no "Figure 3:" caption stays, unnumbered, with whatever caption text it
-  has; a table MinerU read no rows for stays as the crop of it. Captions on a
+  has; a table MinerU read no rows for stays as the crop of it, captioned
+  "Table 3: …", and so does an equation it could not read. The notes under a
+  table or figure join its caption. Captions on a
   page of their own, with the figures on the pages after (old journals), are
   paired in order when their counts agree; otherwise both stay as they are.
 - The report carries the warning "converted from the PDF by MinerU": the maths,

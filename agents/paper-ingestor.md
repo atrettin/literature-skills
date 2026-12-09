@@ -53,7 +53,7 @@ that the caller needs for the task.
 | index | the path of the `INDEX.md` the render wrote. |
 | title, publication.journal, arxiv_id | what the paper is, in one line. |
 | chapters | how many, and how many words in all. |
-| parser | `texsoup` or `fallback`. |
+| parser | `texsoup` or `fallback`, or `mineru` for a paper converted from its PDF. |
 | warnings | the code and the detail of each entry. |
 | references | the counts of the merge. |
 | checks | `ok`, and the counts of `elsewhere` in one line. |

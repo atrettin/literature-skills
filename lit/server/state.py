@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -387,11 +389,18 @@ def run_job(db: sqlite3.Connection, root: Path, row: sqlite3.Row) -> None:
         status, report = "done", {"status": "present", "slug": slug}
     else:
         try:
-            done = subprocess.run(ingest_command(root, source, force), capture_output=True,
-                                  text=True, timeout=INGEST_TIMEOUT_S)
-            report = last_json_line(done.stdout) or {
-                "error": (done.stderr or done.stdout).strip()[-2000:] or "no output"}
-            ok = done.returncode == 0
+            # A session of its own, so a timeout kills the whole group: MinerU runs in
+            # a child of the ingest, and would hold its gigabytes after the ingest died.
+            process = subprocess.Popen(ingest_command(root, source, force), stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, text=True, start_new_session=True)
+            try:
+                stdout, stderr = process.communicate(timeout=INGEST_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.communicate()
+                raise
+            report = last_json_line(stdout) or {"error": (stderr or stdout).strip()[-2000:] or "no output"}
+            ok = process.returncode == 0
         except subprocess.TimeoutExpired:
             report, ok = {"error": "the ingest ran longer than %d s" % INGEST_TIMEOUT_S}, False
         except ValueError as error:

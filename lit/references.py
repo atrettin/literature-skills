@@ -61,7 +61,8 @@ INSPIRE_FIELDS = (
     "arxiv_eprints", "citation_count", "texkeys",
 )
 
-ENTRY_NUMBER = re.compile(r"^\s*\[(\d+)\]\s*")  # "[12] A. Author, ..." in a bibliography read from a PDF
+# "[12] A. Author, ..." or "12. A. Author, ..." in a bibliography read from a PDF
+ENTRY_NUMBER = re.compile(r"^\s*(?:\[(\d+)\]\s*|(\d+)\.\s+)")
 
 # INSPIRE's own key style: Surname:YYYYabc. A paper whose keys look like this
 # took them from INSPIRE, and INSPIRE can hand them straight back.
@@ -1279,9 +1280,11 @@ def collect_from_strings(
 ) -> tuple[list[dict], dict[str, list[str]]]:
     """`collect` for a bibliography read from a PDF, one string per entry.
 
-    An entry's key is its own number, "[12] ..." giving "12", or else its place
-    in the list, so a citation "[12]" in the text names it. In a numbered list,
-    a string without a number is the rest of the entry before it.
+    An entry's key is its own number, "[12] ..." or "12. ..." giving "12", so a
+    citation "[12]" in the text names it. In a numbered list, a string without
+    a number is the rest of the entry before it. An unnumbered list is resolved
+    and stored, but links no citation: a key from an entry's place in the list
+    would shift at the first entry the PDF split in two, and link the wrong work.
     """
     numbered = sum(bool(ENTRY_NUMBER.match(raw)) for raw in raws) * 2 > len(raws)
     items: list[tuple[str, str]] = []
@@ -1290,8 +1293,10 @@ def collect_from_strings(
         if numbered and not number and items:  # the rest of an entry a column or page cut
             items[-1] = (items[-1][0], items[-1][1] + " " + raw)
         else:
-            items.append((number.group(1) if number else str(place), raw[number.end():] if number else raw))
-    return tagged(entries_from({}, items, []), arxiv_id, literature_root, warnings)
+            items.append(((number.group(1) or number.group(2)) if number else str(place),
+                          raw[number.end():] if number else raw))
+    cited, key_tags = tagged(entries_from({}, items, []), arxiv_id, literature_root, warnings)
+    return cited, key_tags if numbered else {}
 
 
 def tagged(

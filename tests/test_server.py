@@ -144,6 +144,33 @@ def test_the_worker_lists_what_it_ingested_and_keeps_what_failed(served, monkeyp
         assert job(db, bad_id)["status"] == "queued"
 
 
+def test_a_timed_out_ingest_takes_its_children_with_it(served, monkeypatch, tmp_path):
+    import os
+    import sys
+    import time
+    root, _, _ = served
+    pid_file = tmp_path / "child.pid"
+    script = ("import subprocess,sys,time; c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+              "open(%r, 'w').write(str(c.pid)); time.sleep(60)" % str(pid_file))
+    monkeypatch.setattr(state, "ingest_command", lambda root, source, force: [sys.executable, "-c", script])
+    monkeypatch.setattr(state, "INGEST_TIMEOUT_S", 2)
+    with state.connect(root) as db:
+        _, job_id = state.add_paper(db, root, "2401.00003", "alice", "alice")
+        started = time.monotonic()
+        state.run_job(db, root, db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone())
+        assert time.monotonic() - started < 30  # not held until the orphan's own sleep ends
+        assert "longer than" in job(db, job_id)["report"]["error"]
+    child = int(pid_file.read_text())
+    for _ in range(50):  # the child is gone once its parent reaps it, or init does
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("the ingest's child outlived the timeout")
+
+
 def test_only_an_admin_forces_a_retry(served):
     root, client, token = served
     sign_in(client, token)
