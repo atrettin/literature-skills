@@ -22,6 +22,7 @@ import pickle
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,7 @@ COMMAND = re.compile(r"\\[A-Za-z]+\*?$")
 ENV_START = re.compile(r"\\begin\{(\w+)\*?\}(\s*\{[^{}]*\})?$")
 # A figure's file names the region of the page it is cropped from, so that the
 # mapping stays a pure function of the content list.
+BRACKET_NUMBER = re.compile(r"^\s*\[\d+\]")
 FIGURE_FILE = re.compile(r"^page(\d+)-(\d+)-(\d+)-(\d+)-(\d+)\.png$")
 
 
@@ -80,16 +82,14 @@ def content_list(pdf: Path) -> list[dict]:
     handler. A child started by posix_spawn (`close_fds=False`, see
     `convert_figures.run_tool`) has made none, so its forks are safe.
     """
-    out = pdf.with_name(pdf.name + ".content.json")
-    result = subprocess.run([sys.executable, "-m", "lit.pdf_mineru", str(pdf), str(out)],
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            close_fds=False, check=False)
-    if result.returncode != 0:
-        raise RuntimeError("MinerU exited with status %d (its log is on stderr)" % result.returncode)
-    try:
+    with tempfile.TemporaryDirectory() as scratch:
+        out = Path(scratch) / "content.json"
+        result = subprocess.run([sys.executable, "-m", "lit.pdf_mineru", str(pdf), str(out)],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                close_fds=False, check=False)
+        if result.returncode != 0:
+            raise RuntimeError("MinerU exited with status %d (its log is on stderr)" % result.returncode)
         return json.loads(out.read_text(encoding="utf-8"))
-    finally:
-        out.unlink()
 
 
 def content_list_here(pdf: Path) -> list[dict]:
@@ -136,19 +136,32 @@ def visual(item: dict) -> list[dict]:
     The caption decides the kind: a "Figure" may be laid out as a table, and the other way round.
     Two floats side by side can share one layout box, and so its caption list, and its crop.
     A float with no such caption keeps whatever caption text it has, unnumbered. A table
-    MinerU read no body for is kept as a figure, so its crop holds what it shows.
+    MinerU read no body for is kept as a figure, so its crop holds what it shows, its caption
+    still saying "Table 3". The notes under a float join its caption. Only a box of no area,
+    with no caption, makes no block.
     """
-    captions = item.get(f"{item['type']}_caption") or []
+    kind = item["type"]
+    captions = item.get(f"{kind}_caption") or []
     body = item.get("table_body", "")
     found = list(filter(None, map(pdf_markdown.caption, captions))) or [
-        {"kind": "table" if item["type"] == "table" and body else "figure", "number": "",
-         "caption": plain(" ".join(captions)), "anchor": ""}]
-    box = item.get("bbox")
-    crop = "page%d-%d-%d-%d-%d.png" % (item.get("page_idx", 0), *(max(0, int(v)) for v in box)) \
-        if box and len(box) == 4 else ""
-    return [{**block, "tex": body} if block["kind"] == "table" and body else
-            {**{k: v for k, v in block.items() if k != "tex"}, "kind": "figure", "file": crop}
-            for block in found]
+        {"kind": "table" if kind == "table" and body else "figure", "number": "",
+         "caption": plain(" ".join(captions)), "anchor": "", "loose": kind in ("image", "chart")}]
+    notes = plain(" ".join(item.get(f"{kind}_footnote") or []))
+    if notes:
+        found[-1]["caption"] = (found[-1]["caption"] + " " + notes).strip()
+    box = [max(0, int(v)) for v in item.get("bbox") or []]
+    crop = "page%d-%d-%d-%d-%d.png" % (item.get("page_idx", 0), *box) \
+        if len(box) == 4 and box[0] < box[2] and box[1] < box[3] else ""
+    blocks = []
+    for block in found:
+        if block["kind"] == "table" and body:
+            blocks.append({**block, "tex": body})
+            continue
+        if block["kind"] == "table":  # no body: the crop holds it, and the caption names it
+            block = {**block, "number": "", "caption": "Table %s: %s" % (block["number"], block["caption"])}
+        if crop or block["caption"]:
+            blocks.append({**{k: v for k, v in block.items() if k != "tex"}, "kind": "figure", "file": crop})
+    return blocks
 
 
 def pair_floats(result: list[dict]) -> list[dict]:
@@ -162,9 +175,9 @@ def pair_floats(result: list[dict]) -> list[dict]:
     """
     lone = [b for b in result if b["kind"] == "figure" and b["number"] and not b["file"]]
     pages: dict[int, list[dict]] = {}
-    for block in result:
-        found = FIGURE_FILE.match(block.get("file") or "") if block["kind"] == "figure" else None
-        if found and not block["number"]:  # its caption, if any, no "Figure 3:": an axis label, say
+    for block in result:  # an image or chart whose caption, if any, has no "Figure 3:": an axis label, say
+        found = FIGURE_FILE.match(block.get("file") or "") if block.pop("loose", False) else None
+        if found:
             pages.setdefault(int(found.group(1)), []).append(block)
     if not lone or len(lone) != len(pages):
         return result
@@ -238,10 +251,15 @@ def to_blocks(items: list[dict]) -> tuple[list[dict], list[str]]:
             result.append({"kind": "math", "env": "equation", "tex": tex(text),
                            "numbers": [n.strip() for n in TAG.findall(text)], "anchor": ""})
             joinable = None
+        elif kind == "equation":  # formula recognition read nothing: the crop keeps it
+            result.extend(visual(item))
+            joinable = None
         elif kind in ("image", "chart", "table"):
             result.extend(visual(item))
         elif kind == "code":
+            result.extend(map(paragraph, item.get("code_caption") or []))
             result.append({"kind": "code", "text": item.get("code_body", ""), "anchor": ""})
+            result.extend(map(paragraph, item.get("code_footnote") or []))
             joinable = None
     return split_bibliography(pair_floats(result), bibliography)
 
@@ -250,7 +268,7 @@ def split_bibliography(result: list[dict], bibliography: list[str]) -> tuple[lis
     """An unheaded revtex bibliography, a run of three or more "[n] …" paragraphs, joins the rest."""
     keep, run = [], []
     for block in result + [{"kind": "end"}]:
-        if block["kind"] == "paragraph" and ENTRY_NUMBER.match(block["text"]):
+        if block["kind"] == "paragraph" and BRACKET_NUMBER.match(block["text"]):  # not "1.": a list
             run.append(block)
             continue
         if len(run) < 3:

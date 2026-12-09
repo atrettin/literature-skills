@@ -54,9 +54,13 @@ def test_chapters_are_cut_at_level_one_headings_and_long_ones_at_level_two() -> 
     front, one, two = paragraph("Title"), heading(1, "Intro"), heading(1, "Method")
     chapters = pdf_ingest.chapters_of([front, one, paragraph("x" * 50), two, heading(2, "Setup"),
                                        paragraph("y" * 50), heading(2, "Runs"), paragraph("z" * 50)], 100)
-    assert [c["stem"] for c in chapters] == ["01_intro", "02-01_setup", "02-02_runs"]
-    assert chapters[1]["blocks"][0]["title"] == "Method — Setup"
-    assert front not in chapters[0]["blocks"]  # the front matter, which the metadata holds
+    assert [c["stem"] for c in chapters] == ["00_front_matter", "01_intro", "02-01_setup", "02-02_runs"]
+    assert chapters[2]["blocks"][0]["title"] == "Method — Setup"
+    assert front in chapters[0]["blocks"]  # the title again, or a letter's whole body: kept
+
+    letter = pdf_ingest.chapters_of([paragraph("All of a letter."), heading(1, "Acknowledgments"),
+                                     paragraph("Thanks.")], 100)
+    assert [(c["stem"], len(c["blocks"])) for c in letter] == [("00_front_matter", 2), ("01_acknowledgments", 2)]
 
     unheaded = pdf_ingest.chapters_of([paragraph("All of a letter.")], 100)
     assert [(c["stem"], c["title"]) for c in unheaded] == [("01_text", "Text")]
@@ -86,7 +90,7 @@ def test_a_pdf_only_paper_is_written_with_tagged_citations(
     manifest = pdf_ingest.convert(args, metadata, {}, b"%PDF-1.4", [], work)
 
     assert manifest["parser"] == "mineru" and manifest["main_tex"] == ""
-    assert [c["stem"] for c in manifest["chapters"]] == ["01_introduction"]
+    assert [c["stem"] for c in manifest["chapters"]] == ["00_front_matter", "01_introduction"]
     assert len(manifest["references"]) == 5
     assert any("MinerU" in w for w in manifest["warnings"])
     stored = blocks.read(tmp_path / "paper" / "text" / "01_introduction.jsonl")
@@ -179,7 +183,24 @@ def test_no_float_is_lost_and_captions_on_their_own_page_are_paired() -> None:
     odd = {"type": "image", "image_caption": ["(a)"], "bbox": [1, 1, 9, 9], "page_idx": 0}
     result, _ = pdf_mineru.to_blocks([bodiless, odd])
     assert [(b["kind"], b["caption"], b["file"]) for b in result] == \
-        [("figure", "Rates.", "page0-0-0-9-9.png"), ("figure", "(a)", "page0-1-1-9-9.png")]
+        [("figure", "Table 1: Rates.", "page0-0-0-9-9.png"), ("figure", "(a)", "page0-1-1-9-9.png")]
+
+
+def test_notes_unread_equations_and_code_captions_are_kept_and_a_speck_is_not() -> None:
+    table = {"type": "table", "table_caption": ["Table 2: Yields."], "table_body": "<table></table>",
+             "table_footnote": ["a: statistical error only"], "bbox": [0, 0, 9, 9], "page_idx": 0}
+    equation = {"type": "equation", "text": "", "bbox": [10, 10, 90, 20], "page_idx": 0}
+    code = {"type": "code", "code_body": "x = 1", "code_caption": ["Listing 1."], "code_footnote": ["n.b."]}
+    speck = {"type": "image", "bbox": [5, 5, 5, 9], "page_idx": 0}
+    captions = [{"type": "text", "text": "Fig. 1. Plot.", "page_idx": 0}]
+
+    result, _ = pdf_mineru.to_blocks(captions + [table, equation, code, speck])
+    shown = [(b["kind"], b.get("caption", b.get("text")), b.get("file")) for b in result]
+    assert shown == [("figure", "Plot.", ""),  # the unread equation is no figure to pair it with
+                     ("table", "Yields. a: statistical error only", None),
+                     ("figure", "", "page0-10-10-90-20.png"),
+                     ("paragraph", "Listing 1.", None), ("code", "x = 1", None), ("paragraph", "n.b.", None)]
+    assert not any("loose" in b for b in result)
 
 
 def test_the_postscript_of_most_pages_comes_first(tmp_path: Path) -> None:
@@ -189,3 +210,16 @@ def test_the_postscript_of_most_pages_comes_first(tmp_path: Path) -> None:
     text.write_bytes(b"%!PS-Adobe-2.0\n%%Pages: 13 1\n")
     figures.write_bytes(b"%!PS-Adobe-1.0\n%%Pages: 3 3\n" + b"% plot\n" * 100)
     assert sorted([figures, text], key=arxiv_fetch.postscript_order) == [text, figures]
+
+
+def test_dotted_entries_are_numbered_and_an_unnumbered_list_links_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(references, "resolve", lambda entries, arxiv_id, warnings: entries)
+    _, tags = references.collect_from_strings(["1. A. Einstein, Ann.", "Phys. 17 (1905) 891.",
+                                               "2. P. Dirac, Proc. R. Soc. A 117 (1928) 610."], "", tmp_path, [])
+    assert sorted(tags) == ["1", "2"]
+
+    cited, tags = references.collect_from_strings(["A. Einstein, Ann. Phys. 17 (1905) 891.",
+                                                   "P. Dirac, Proc. R. Soc. A 117 (1928) 610."], "", tmp_path, [])
+    assert len(cited) == 2 and tags == {}

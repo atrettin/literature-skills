@@ -148,6 +148,10 @@ produced no chapter holding text. `main_tex` names the file it tried, and
 `sections_found` says how many sections it found. Report the failure. The paper
 needs a conversion by hand, or none.
 
+An empty `main_tex` and a `detail` that names MinerU mean the paper had no TeX
+and its PDF conversion failed (out of memory, models missing). There is no TeX
+to convert by hand: report the `detail`.
+
 #### `TITLE_MISMATCH`
 
 You gave `--expect-title`, and the paper the identifier serves is not the one

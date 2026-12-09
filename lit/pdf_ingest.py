@@ -5,8 +5,9 @@ metadata, the publication and the manifest are the TeX path's; what differs is
 where the blocks come from:
 
 - The chapters are cut at the level-1 headings. What comes before the first
-  one is the title, the authors and the abstract, which the arXiv metadata
-  already holds. A paper with no heading at all becomes one chapter.
+  one is chapter 0, "Front matter": usually the title, the authors and the
+  abstract, but in a letter whose only heading is "Acknowledgments" it is the
+  whole body. A paper with no heading at all becomes one chapter.
 - The bibliography is resolved as the TeX path resolves it, and a numeric
   citation "[3]", "[3, 5]" or "[5-7]" becomes a `[cite: ...]` marker. An
   author-year citation stays plain text.
@@ -59,11 +60,15 @@ def chapters_of(result: list[dict], max_bytes: int) -> list[dict]:
     starts = [i for i, block in enumerate(result) if block["kind"] == "heading" and block["level"] == 1]
     if not starts:
         heading = {"kind": "heading", "level": 1, "number": "1", "title": "Text", "anchor": ""}
-        groups = [[heading] + result]
+        groups, first = [[heading] + result], 1
     else:
         groups = [result[start:end] for start, end in zip(starts, starts[1:] + [len(result)])]
+        first = 1
+        if starts[0]:  # kept: the title and abstract again, or a letter's whole body
+            front = {"kind": "heading", "level": 1, "number": "0", "title": "Front matter", "anchor": ""}
+            groups, first = [[front] + result[:starts[0]]] + groups, 0
     chapters = []
-    for index, group in enumerate(groups, start=1):
+    for index, group in enumerate(groups, start=first):
         title = group[0]["title"]
         subsections = [b["title"] for b in group if b["kind"] == "heading" and b["level"] == 2]
         cuts = [i for i, b in enumerate(group) if b["kind"] == "heading" and b["level"] == 2]
