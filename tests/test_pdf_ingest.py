@@ -223,3 +223,21 @@ def test_dotted_entries_are_numbered_and_an_unnumbered_list_links_nothing(
     cited, tags = references.collect_from_strings(["A. Einstein, Ann. Phys. 17 (1905) 891.",
                                                    "P. Dirac, Proc. R. Soc. A 117 (1928) 610."], "", tmp_path, [])
     assert len(cited) == 2 and tags == {}
+
+
+def test_the_formula_tex_is_cleaned_to_the_hand_written_style() -> None:
+    assert pdf_mineru.tex(r"\begin{aligned} { h _ { 1 } = x , } \\ { y } \\ \end{aligned}\tag{1}") == \
+        r"\begin{aligned}  h _1 = x ,  \\  y  \end{aligned}"
+    assert pdf_mineru.tex(r"\frac { d ^ { 2 } } { d Q } \left\{ a \right\}") == \
+        r"\frac { d ^2 } { d Q } \left\{ a \right\}"
+
+
+def test_a_caption_loses_the_markup_mineru_leaves_in() -> None:
+    result, _ = pdf_mineru.to_blocks([{"type": "image", "bbox": [0, 0, 9, 9], "page_idx": 0,
+                                       "image_caption": ["<strong>Figure 2:</strong> Flux in m<sup>2</sup>."]}])
+    assert (result[0]["number"], result[0]["caption"]) == ("2", "Flux in m$^{2}$.")
+
+
+def test_a_heading_number_gives_its_level() -> None:
+    assert [(h["number"], h["title"], h["level"]) for h in map(pdf_mineru.heading, ["3.1 Method", "A.7.1 Calibration", "II. METHOD", "Summary"])] == \
+        [("3.1", "Method", 2), ("A.7.1", "Calibration", 3), ("II", "METHOD", 1), ("", "Summary", 1)]

@@ -29,7 +29,7 @@ the commands share.
 | `reference_store.py` | `.references.jsonl`: the records, their tags, and merging one into another |
 | `add_paper.py` | the ingest driver, which calls the stages below and prints the report |
 | `arxiv_fetch.py`, `convert_figures.py`, `references.py` | the conversion stages: source, chapters, figures, bibliography |
-| `pdf_ingest.py`, `pdf_mineru.py`, `pdf_markdown.py` | a PDF-only paper: MinerU's reading of the PDF as blocks, then chapters (the `[pdf]` extra) |
+| `pdf_ingest.py`, `pdf_mineru.py` | a PDF-only paper: MinerU's reading of the PDF as blocks, then chapters (the `[pdf]` extra) |
 | `pdf_bench.py` | scores a PDF converter against the TeX conversions |
 | `blocks.py` | the stored form of a chapter: one JSON block per line, and the parse that builds it |
 | `render.py`, `render_report.py` | what a person reads: the collection in one flavor, and the `lit:` markers of a report resolved into links |
