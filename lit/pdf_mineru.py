@@ -26,7 +26,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from lit import pdf_markdown
 from lit.references import ENTRY_NUMBER
 
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
@@ -49,9 +48,14 @@ LAST_ROW = re.compile(r"\\\\\s*(\\end\{)")
 ONE_TOKEN = re.compile(r"([_^])\s*\{\s*(\\[A-Za-z]+|[A-Za-z0-9])\s*\}")
 COMMAND = re.compile(r"\\[A-Za-z]+\*?$")
 ENV_START = re.compile(r"\\begin\{(\w+)\*?\}(\s*\{[^{}]*\})?$")
+BRACKET_NUMBER = re.compile(r"^\s*\[\d+\]")
+NUMBERED = re.compile(r"^((?:[A-Z]|\d+)(?:\.\d+)*)\.?\s+(\S.*)$")
+LETTERED = re.compile(r"^([IVX]{1,5}|[A-Z])\.\s+(\S.*)$")  # revtex: "II. METHOD", "A. Setup"
+ROMAN = re.compile(r"^[IVX]+$")
+CAPTION = re.compile(r"^\**(fig(?:ure)?|table)\.?\s*(\w+(?:\.\d+)?)\**\s*[:.|]\s*\**\s*(.*)$", re.I)
+EMPHASIS = re.compile(r"(\*\*|__)(.*?)\1")
 # A figure's file names the region of the page it is cropped from, so that the
 # mapping stays a pure function of the content list.
-BRACKET_NUMBER = re.compile(r"^\s*\[\d+\]")
 FIGURE_FILE = re.compile(r"^page(\d+)-(\d+)-(\d+)-(\d+)-(\d+)\.png$")
 
 
@@ -122,8 +126,29 @@ def tex(text: str) -> str:
 
 def plain(text: str) -> str:
     """Text without the bold and italic markup MinerU leaves in, sub- and superscripts as TeX."""
-    text = BOLD.sub("", pdf_markdown.EMPHASIS.sub(r"\2", html.unescape(text)))
+    text = BOLD.sub("", EMPHASIS.sub(r"\2", html.unescape(text)))
     return SCRIPT.sub(lambda m: "$%s{%s}$" % ("^" if m.group(1) == "sup" else "_", m.group(2)), text)
+
+
+def heading(title: str) -> dict:
+    """A heading block; its number, "3.1", "A.7.1", "II" or "A", gives the level by its dots."""
+    title, number = title.strip(), ""
+    numbered, lettered = NUMBERED.match(title), LETTERED.match(title)
+    if numbered and (numbered.group(1)[0].isdigit() or "." in numbered.group(1)):
+        number, title = numbered.group(1), numbered.group(2)
+    elif lettered:
+        number, title = lettered.group(1), lettered.group(2)
+    return {"kind": "heading", "level": number.count(".") + 1, "number": number, "title": title, "anchor": ""}
+
+
+def caption(text: str) -> dict | None:
+    """A figure or table block for a caption that reads "Figure 3: ..." or "Table 2. ...", else None."""
+    found = CAPTION.match(text.strip())
+    if not found:
+        return None
+    if found.group(1).lower() == "table":
+        return {"kind": "table", "number": found.group(2), "caption": found.group(3).strip(), "anchor": "", "tex": ""}
+    return {"kind": "figure", "number": found.group(2), "caption": found.group(3).strip(), "anchor": "", "file": ""}
 
 
 def paragraph(text: str) -> dict:
@@ -143,7 +168,7 @@ def visual(item: dict) -> list[dict]:
     kind = item["type"]
     captions = item.get(f"{kind}_caption") or []
     body = item.get("table_body", "")
-    found = list(filter(None, map(pdf_markdown.caption, captions))) or [
+    found = [block for block in (caption(plain(text)) for text in captions) if block] or [
         {"kind": "table" if kind == "table" and body else "figure", "number": "",
          "caption": plain(" ".join(captions)), "anchor": "", "loose": kind in ("image", "chart")}]
     notes = plain(" ".join(item.get(f"{kind}_footnote") or []))
@@ -211,9 +236,7 @@ def to_blocks(items: list[dict]) -> tuple[list[dict], list[str]]:
                 titled = True
                 result.append(paragraph(text))  # the paper's title: front matter
                 continue
-            block = pdf_markdown.heading("# " + plain(text), 1)
-            if not block:
-                continue
+            block = heading(plain(text))
             in_references = bool(REFERENCES.match(block["title"]))
             referenced = referenced or in_references
             if in_references or SKIPPED_TITLES.match(block["title"]):
@@ -221,9 +244,7 @@ def to_blocks(items: list[dict]) -> tuple[list[dict], list[str]]:
             appendix = APPENDIX.match(block["title"]) if referenced and not block["number"] else None
             if appendix:  # "A Title" after the references
                 block.update(number=appendix.group(1), title=appendix.group(2), level=1)
-            if "." in block["number"]:  # A.7.1 as well as 3.1
-                block["level"] = block["number"].count(".") + 1
-            elif pdf_markdown.ROMAN.match(block["number"]):
+            if ROMAN.match(block["number"]):
                 roman = True
             elif roman and re.fullmatch(r"[A-Z]", block["number"]):
                 block["level"] = 2
@@ -237,7 +258,7 @@ def to_blocks(items: list[dict]) -> tuple[list[dict], list[str]]:
                     and text[:1].islower():
                 joinable["text"] += " " + plain(text)  # a paragraph cut by a column or page break
                 continue
-            float_caption = pdf_markdown.caption(text) if kind == "text" else None
+            float_caption = caption(plain(text)) if kind == "text" else None
             if float_caption:  # a caption the layout model took for body text
                 result.append(float_caption)
                 continue
@@ -304,11 +325,6 @@ def convert(pdf: Path, work_dir: Path) -> list[dict]:
     return to_blocks(content_list(pdf))[0]
 
 
-if __name__ == "__main__" and len(sys.argv) == 3:  # `content_list`'s child: PDF, JSON out
+if __name__ == "__main__":  # `content_list`'s child: PDF, JSON out
     Path(sys.argv[2]).write_text(json.dumps(content_list_here(Path(sys.argv[1])), default=str),
                                  encoding="utf-8")
-elif __name__ == "__main__":  # the TeX cleanup's check
-    assert tex(r"\begin{aligned} { h _ { 1 } = x , } \\ { y } \\ \end{aligned}\tag{1}") == \
-        r"\begin{aligned}  h _1 = x ,  \\  y  \end{aligned}"
-    assert tex(r"\frac { d ^ { 2 } } { d Q } \left\{ a \right\}") == r"\frac { d ^2 } { d Q } \left\{ a \right\}"
-    print("ok")

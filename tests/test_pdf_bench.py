@@ -92,27 +92,3 @@ def test_overall_renormalises_over_missing_scores():
     assert pdf_bench.overall({"text_order": 1.0, "headings_f1": 0.0, "table_recall": None}) \
         == pytest.approx(0.25 / 0.40)
     assert pdf_bench.overall({}) is None
-
-
-def test_markdown_adapter():
-    from lit import pdf_markdown
-    markdown = "\n".join([
-        "# A Paper Title", "", "## 1 Introduction", "", "Nets learn.", "Still the same paragraph.", "",
-        "Figure 2 shows the loss.", "", "$$", "E = m c^2", "$$", "", "### 1.1 Method", "",
-        "**Figure 2:** The training loss.", "", "| a | b |", "|---|---|", "| 1 | 2 |", "",
-        "Table 1: Results.", "", "## Conclusion", ""])
-    got = [(b["kind"], b.get("title") or b.get("text") or b.get("tex") or b.get("caption"), b.get("level"))
-           for b in pdf_markdown.to_blocks(markdown)]
-    assert got == [
-        ("heading", "Introduction", 1), ("paragraph", "Nets learn. Still the same paragraph.", None),
-        ("paragraph", "Figure 2 shows the loss.", None), ("math", "E = m c^2", None),
-        ("heading", "Method", 2), ("figure", "The training loss.", None),
-        ("table", "| a | b |\n|---|---|\n| 1 | 2 |", None), ("heading", "Conclusion", 1)]
-    assert pdf_markdown.to_blocks(markdown)[6]["caption"] == "Results."
-
-
-def test_markdown_adapter_reads_revtex_numbers():
-    from lit import pdf_markdown
-    got = [(b["number"], b["title"], b["level"]) for b in
-           pdf_markdown.to_blocks("## I. INTRODUCTION\n\n### A. Setup\n\n## II. METHOD\n")]
-    assert got == [("I", "INTRODUCTION", 1), ("A", "Setup", 2), ("II", "METHOD", 1)]

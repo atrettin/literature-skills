@@ -40,7 +40,9 @@ corpus: 32 arXiv papers, 22 `dev` and 10 `holdout`.
 
 Each tool runs out of the box through the shared adapter `lit/pdf_markdown.py`,
 with `--split dev --max-pages 40`, one tool at a time. RAM is the peak resident
-set of the run.
+set of the run. (The adapter was removed once MinerU was chosen, which reads its
+content list instead; the helpers MinerU used moved into `lit/pdf_mineru.py`.
+Git history keeps it, for a converter that writes Markdown.)
 
 | tool | version | device | overall text | overall scan | text_order t/s | headings t/s | math_tex t/s | s/paper t/s | venv + models | peak RAM | crops figures | notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
