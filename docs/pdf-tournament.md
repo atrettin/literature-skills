@@ -44,6 +44,18 @@ set of the run.
 
 | tool | version | device | overall text | overall scan | text_order t/s | headings t/s | math_tex t/s | s/paper t/s | venv + models | peak RAM | crops figures | notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| granite | granite-docling-258M-mlx in docling 2.156 [vlm], mlx-vlm 0.8.3 | MLX (Metal) | 0.825 | 0.817 | 0.817 / 0.829 | 0.703 / 0.693 | 0.781 / 0.764 | 118 / 114 | 1.9 GB + 9 MB | 3.25 GB | yes | 18 papers; repetition loops on numeric tables |
+| mineru | mineru 4.3.0 (torch 2.15) | MPS | 0.810 | 0.813 | 0.811 / 0.820 | 0.744 / 0.733 | 0.764 / 0.763 | 19.5 / 51.4 | 1.6 GB + 840 MB | 5.7 GB | no | pipeline (tier "basic"), no VLM; 19 papers, 0 errors |
+| grobid | grobid/grobid:0.9.0-crf | CPU (Docker, arm64) | 0.787 | 0.682 | 0.822 / 0.657 | 0.684 / 0.606 | 0.354 / 0.153 | 1.9 / 11.2 | 157 MB venv (ocrmypdf) + 1.72 GB image | container ~3.8 GB | no (coordinates only) | 18 papers; formulas as plain text; scans OCR'd by Tesseract |
+| docling | 2.156.0 | MPS; formulas on CPU | 0.779 | 0.748 | 0.769 / 0.724 | 0.644 / 0.505 | 0.722 / 0.687 | 437 / 345 | 1.4 GB + 1.3 GB | 4.34 GB | yes | **--quick (6 papers)**: ~145 s/page |
+| marker | marker-pdf 2.2.1 | CPU (ONNX Runtime) | 0.774 | 0.776 | 0.818 / 0.819 | 0.614 / 0.615 | 0.530 / 0.509 | 8.0 / 8.9 | 506 MB + 109 MB | 2.5 GB | no | mode "fast" off CUDA; 1 of 19 papers crashes, left out of the means |
+| paddleocr_vl | PaddleOCR-VL 0.9B (pipeline v1), paddleocr 3.8.0, mlx-vlm 0.8.3 | VLM on Metal, layout on CPU | 0.686 | 0.708 | 0.755 / 0.754 | 0.661 / 0.668 | 0.578 / 0.701 | 124 / 168 | 1.8 GB + 4.2 GB | 2.6 GB + mlx server | yes | **--quick (6 papers)**; figure_recall 0.03 (captions in `<div>`) |
+| pymupdf | pymupdf4llm 2.2 | CPU (Tesseract 150 dpi) | 0.662 | 0.591 | 0.760 / 0.605 | 0.704 / 0.472 | 0.000 / 0.000 | 20.1 / 24.0 | 282 MB + 0 | 1.67 GB | yes | 18 papers; writes no maths |
+
+The quick-6 rows are not comparable with the full ones: on the same 6 papers,
+mineru scores 0.772 / 0.775 and marker 0.722 / 0.724. The sections below give
+each tool's failure modes; grobid's numbers come from its dev run
+(`runs/screen-grobid.json`), which finished after its section was written.
 
 ## Round 2: tuning
 
@@ -189,7 +201,7 @@ Worktree: /Users/trettin/work/software/literature-skills/.claude/worktrees/agent
 | pymupdf | pymupdf4llm 2.2 (pymupdf_layout 2.2) | CPU (Tesseract 150 dpi for OCR) | 0.662 | 0.591 | 0.760 / 0.605 | 0.704 / 0.472 | 0.000 / 0.000 | 20.1 / 24.0 (text median ~3) | 282 MB + 0 | 1.67 GB | yes (write_images, off here) | dev, max 40 pp = 18 papers; on the 6 quick papers 0.627 / 0.497 |
 | docling | 2.156.0 | MPS for layout and tables; CPU for formulas (docling excludes MPS for CodeFormulaV2) | 0.779 | 0.748 | 0.769 / 0.724 | 0.644 / 0.505 | 0.722 / 0.687 | 437 / 345 | 1.4 GB + 1.3 GB | 4.34 GB | yes (picture items) | **--quick (6 papers)**: ~145 s/page |
 | granite | granite-docling-258M-mlx in docling 2.156 [vlm], mlx-vlm 0.8.3 | MLX (Metal) | 0.825 | 0.817 | 0.817 / 0.829 | 0.703 / 0.693 | 0.781 / 0.764 | 118 / 114 | 1.9 GB + 9 MB model (plus docling's 1.3 GB cache, unused by the VLM path) | 3.25 GB | yes (picture items) | dev, 18 papers, ~10-15 s/page |
-| grobid | grobid/grobid:0.9.0-crf | CPU (Docker, arm64, 8 GB VM) | pending | pending | — | — | — | — | 157 MB venv (ocrmypdf) + 1.72 GB image | container ~3.8 GB | no (coordinates only) | dev run left detached: runs/grobid-then-stop.sh |
+| grobid | grobid/grobid:0.9.0-crf | CPU (Docker, arm64, 8 GB VM) | 0.787 | 0.682 | 0.822 / 0.657 | 0.684 / 0.606 | 0.354 / 0.153 | 1.9 / 11.2 | 157 MB venv (ocrmypdf) + 1.72 GB image | container ~3.8 GB | no (coordinates only) | dev, 18 papers; filled in from runs/screen-grobid.json after the handback |
 
 - **pymupdf:** it writes no maths, so math_tex is 0. Roman-numbered headings get no number. On scans, Tesseract through pymupdf4llm repeats phrases ("may be detectable may be detectable be detectable") and runs words of two columns together. Pre-normalisation: none; I only set the library's own `header=False, footer=False`. An NVIDIA GPU changes little, because pymupdf is CPU-bound.
 - **docling:** good formula TeX and clean prose, and OcrMac reads scans well. The title comes out as a level-1 heading. It is very slow on a Mac because CodeFormulaV2 runs on the CPU. Pre-normalisation: none. An NVIDIA GPU is the main change: CodeFormula on CUDA should cut 145 s/page by roughly an order of magnitude.
